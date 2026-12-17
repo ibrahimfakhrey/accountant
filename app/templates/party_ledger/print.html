@@ -1,0 +1,181 @@
+{# MARSOUD-TKT-PDFS-06-FINAL (2026-08-29) — Party Ledger Print PDF,
+   Chromium-rendered (via Playwright at routes/party_ledger.py:export_pdf).
+
+   Was standalone with its own palette (navy title + navy table headers).
+   Retrofitted to match the invoice design (green title + green table
+   headers + corner accents + brand row + matching palette).
+
+   NOT extending pdfs/_shell.html because that shell's `.page { height:
+   297mm; overflow: hidden }` is single-page. Party ledger data can
+   span multiple pages, paginated via `@page @bottom-center` — a
+   feature Chromium's paged-media honors natively. Multi-page shell
+   support is planned as a separate future ticket.
+
+   MARSOUD-PDF-P0 (2026-08-28) — Amiri font embedded as data: URIs by
+   app/services/export.py:_amiri_font_face_css(), passed in from the
+   party_ledger.export_pdf route.
+   MARSOUD-TKT-PDFS-06-FINAL (2026-08-29) — brand row + corners added;
+   the route also now passes company_logo_data_uri for the logo tile.
+#}
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>كشف حساب — {{ statement.party.name }}</title>
+{{ amiri_font_face|safe }}
+<style>
+  @page { size: A4; margin: 1.4cm 1cm 1.4cm 1cm; @bottom-center {
+    content: "كشف حساب  ·  " counter(page) " من " counter(pages);
+    font-family: 'Amiri', sans-serif; font-size: 9pt; color: #94A3B8;
+  } }
+  body { font-family: 'Amiri', sans-serif; color: #0A2540; font-size: 10pt;
+         margin: 0; padding: 0; position: relative; }
+
+  /* Corner accents — top-left + bottom-right green triangles.
+     Matches pdfs/_shell.html chrome. Position fixed = show on every page. */
+  .corner-tl, .corner-br {
+    position: fixed; width: 60px; height: 60px; z-index: 0;
+  }
+  .corner-tl { top: 0; left: 0; }
+  .corner-br { bottom: 0; right: 0; }
+
+  /* Brand row: logo tile + company name, right-aligned like the
+     invoice PDF. */
+  .brand-row {
+    display: flex; align-items: center; gap: 12px;
+    margin-bottom: 12px;
+    flex-direction: row-reverse;  /* logo on right, name to its left */
+    justify-content: flex-start;
+  }
+  .logo-box {
+    width: 40px; height: 40px; border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    color: #fff; font-weight: 800; font-size: 16px;
+    overflow: hidden; flex-shrink: 0;
+  }
+  .logo-box.fallback { background: #0A2540; }
+  .logo-box img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .brand-name { font-size: 18pt; font-weight: 800; color: #0A2540; }
+
+  /* Green doc title matches invoice/report doc-title style. */
+  h1 { color: #059669; font-size: 20pt; margin: 8px 0 4px; text-align: center; }
+  .subtitle { color: #64748B; font-size: 9pt; margin-top: 0.2em; text-align: center; }
+
+  /* 2px navy rule under the title, same as invoice PDFs. */
+  .rule { height: 2px; background: #0A2540; margin: 14px 0 16px; }
+
+  .meta-bar { display: flex; gap: 1em; margin-top: 0.8em;
+              padding: 0.6em 0.8em; background: #F8FAFC;
+              border: 1px solid #E2E8F0; border-radius: 4px; }
+  .meta-bar > div { flex: 1; }
+  .meta-bar .lbl { font-size: 8.5pt; color: #64748B; }
+  .meta-bar .val { font-weight: 700; font-family: monospace; direction: ltr;
+                   text-align: right; color: #0A2540; }
+  table { width: 100%; border-collapse: collapse; margin-top: 1em; }
+  th, td { padding: 0.4em 0.5em; border-bottom: 1px solid #E2E8F0;
+           font-size: 9pt; text-align: right; vertical-align: top; }
+  /* Green header row — matches invoice items table. */
+  th { background: #059669; color: white; font-weight: 700;
+       text-align: center; font-size: 8.5pt; }
+  td.num { font-family: monospace; direction: ltr; text-align: left; }
+  td.dim { color: #64748B; font-size: 8.5pt; }
+  tr.opening { background: #FEF9C3; font-weight: 700; }
+  tr.closing { background: #ECFDF5; font-weight: 700; border-top: 2px solid #0A2540; }
+  .pos { color: #059669; }
+  .neg { color: #B91C1C; }
+  .footer-note { margin-top: 2em; font-size: 8pt; color: #94A3B8;
+                 text-align: center; border-top: 1px solid #E2E8F0;
+                 padding-top: 0.6em; }
+</style>
+</head>
+<body>
+
+{# Corner accents — 60×60 green triangles at page corners #}
+<svg class="corner-tl" viewBox="0 0 70 70"><polygon points="0,0 70,0 0,70" fill="#059669"/></svg>
+<svg class="corner-br" viewBox="0 0 70 70"><polygon points="70,70 0,70 70,0" fill="#059669"/></svg>
+
+{# Brand row + doc title #}
+<div class="brand-row">
+  <div class="logo-box{% if not company_logo_data_uri %} fallback{% endif %}">
+    {% if company_logo_data_uri %}<img src="{{ company_logo_data_uri }}" alt="{{ company.display_name if company else 'Marsoud' }}">{% else %}{{ ((company.display_name if company else 'م') or 'م')[:1] }}{% endif %}
+  </div>
+  <div class="brand-name">{{ company.display_name if company else 'مرصود' }}</div>
+</div>
+
+<h1>كشف حساب</h1>
+<div class="subtitle">
+  {{ statement.party.name }} · {{ statement.party.kind_label }} ·
+  حساب رقم <span style="font-family:monospace;direction:ltr">{{ statement.party.account_code }}</span>
+</div>
+
+<div class="rule"></div>
+
+<div class="meta-bar">
+  <div>
+    <div class="lbl">من تاريخ</div>
+    <div class="val">{{ start_date.isoformat() if start_date else '—' }}</div>
+  </div>
+  <div>
+    <div class="lbl">إلى تاريخ</div>
+    <div class="val">{{ end_date.isoformat() if end_date else '—' }}</div>
+  </div>
+  <div>
+    <div class="lbl">الرصيد الافتتاحي</div>
+    <div class="val">{{ statement.opening_balance|money }}</div>
+  </div>
+  <div>
+    <div class="lbl">الرصيد النهائي</div>
+    <div class="val {% if statement.closing_balance > 0 %}pos{% elif statement.closing_balance < 0 %}neg{% endif %}">
+      {{ statement.closing_balance|money }}
+    </div>
+  </div>
+</div>
+
+<table>
+  <thead>
+    <tr>
+      <th style="width:9%">التاريخ</th>
+      <th style="width:9%">رقم القيد</th>
+      <th>البيان</th>
+      <th style="width:18%">الملاحظة</th>
+      <th style="width:10%">مدين</th>
+      <th style="width:10%">دائن</th>
+      <th style="width:11%">الرصيد</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr class="opening">
+      <td colspan="4">الرصيد الافتتاحي</td>
+      <td class="num">—</td>
+      <td class="num">—</td>
+      <td class="num">{{ statement.opening_balance|money }}</td>
+    </tr>
+    {% for r in statement.rows %}
+    <tr>
+      <td class="num">{{ r.date.isoformat() if r.date }}</td>
+      <td class="num">{{ r.entry_number }}</td>
+      <td>{{ r.description }}</td>
+      <td class="dim">{{ r.memo }}</td>
+      <td class="num">{% if r.debit %}{{ r.debit|money }}{% endif %}</td>
+      <td class="num">{% if r.credit %}{{ r.credit|money }}{% endif %}</td>
+      <td class="num">{{ r.balance|money }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="7" style="text-align:center;color:#94A3B8;padding:1em">لا توجد حركات في الفترة المحددة.</td></tr>
+    {% endfor %}
+    <tr class="closing">
+      <td colspan="4">الإجماليات</td>
+      <td class="num">{{ statement.total_debit|money }}</td>
+      <td class="num">{{ statement.total_credit|money }}</td>
+      <td class="num">{{ statement.closing_balance|money }}</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="footer-note">
+  © {{ end_date.year if end_date else '' }} <strong style="color:#059669">مرصود</strong> ·
+  هذا الكشف تم إنشاؤه آليّاً · جميع المبالغ بالعملة الأساسية للشركة.
+</div>
+
+</body>
+</html>

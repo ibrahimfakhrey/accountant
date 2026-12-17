@@ -1,54 +1,408 @@
 {% extends "base.html" %}
-{% block page_title %}{{ task.title }}{% endblock %}
+{# MARSOUD-TASKS-P63 - the task title is already shown in the card below #}
+{% block page_title %}{% endblock %}
 {% block content %}
-<div class="grid grid-cols-3 gap-4">
-  <div class="card p-6 col-span-2">
-    <div class="flex items-start justify-between mb-4">
-      <div>
-        <h2 class="text-2xl font-bold text-navy-900">{{ task.title }}</h2>
+{# MARSOUD-TASKS-P42 - calmer, more visual task page #}
+<style>
+.p42-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:.5rem;margin-bottom:1rem}
+.p42-stat{background:#f8fafc;border:1px solid #e2e8f0;border-radius:.6rem;padding:.55rem .7rem;display:flex;flex-direction:column;gap:.15rem;min-width:0}
+.p42-lbl{font-size:10px;color:#64748b}
+.p42-v{font-size:.9rem;color:#0f172a;font-weight:700}
+.p42-v small{font-weight:400;color:#64748b;font-size:10px}
+.p42-v.late{color:#e11d48}.p42-v.soon{color:#d97706}.p42-v.ok{color:#059669}
+.p42-sub{font-size:10px;color:#64748b;font-family:monospace}
+.p42-avs{display:flex;padding-inline-end:6px}
+.p42-av{width:26px;height:26px;border-radius:50%;background:#d1fae5;color:#047857;font-weight:700;font-size:11px;display:inline-flex;align-items:center;justify-content:center;border:2px solid #fff;margin-inline-end:-6px}
+.p42-av.more{background:#e2e8f0;color:#475569}
+.p42-av.sm{width:20px;height:20px;font-size:10px;border:0;margin:0}
+.p42-bar{height:6px;border-radius:99px;background:#e2e8f0;overflow:hidden;margin-top:.25rem}
+.p42-bar i{display:block;height:100%;background:#10b981;border-radius:99px}
+.p42-bar.wide{margin:0 0 .6rem}
+.p42-steps{display:flex;flex-wrap:wrap;gap:.35rem;margin-bottom:1rem}
+.p42-step{border:1px solid #cbd5e1;background:#fff;color:#334155;border-radius:99px;padding:.3rem .8rem;font-size:.75rem;cursor:pointer}
+.p42-step:hover{border-color:#10b981;color:#047857}
+.p42-step.on{background:#10b981;border-color:#10b981;color:#fff;cursor:default}
+.p42-cmt{border-inline-start:3px solid #d1fae5}
+.p42-who{display:flex;align-items:center;gap:.4rem}
+.p42-file{display:flex;align-items:center;min-width:0}
+/* MARSOUD-TASKS-P43 */
+.p43-row.done a{text-decoration:line-through;color:#94a3b8}
+.p43-chk{width:28px}
+.p43-chk input{width:16px;height:16px;cursor:pointer;accent-color:#059669}
+.p43-toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:80;background:#1e293b;color:#fff;font-size:13px;padding:9px 16px;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.2);max-width:90vw}
+.p43-toast.err{background:#b91c1c}
+/* MARSOUD-TASKS-P45 */
+.p45-add{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:.6rem}
+.p45-add input[type=text]{flex:1;min-width:160px}
+.p42-thumb{width:36px;height:36px;object-fit:cover;border-radius:.35rem;margin-inline-end:.5rem;flex:none}
+</style>
+{# MARSOUD-PARENT-CHILD-TASK-HIERARCHY (2026-08-09) — breadcrumb
+   from root ancestor down to this task. Rendered only when the
+   task actually has a parent (breadcrumb length > 1 — the
+   single-entry list is just this task itself). Last crumb is
+   inert text; the others link. Home crumb takes the reader
+   back to /tasks so a deep chain doesn't trap them. #}
+{% if breadcrumb and breadcrumb|length > 1 %}
+<nav class="text-xs text-slate-500 mb-3 flex items-center gap-1 flex-wrap">
+  <a href="{{ url_for('tasks.index') }}" class="hover:text-emerald-700">المهام</a>
+  {% for crumb in breadcrumb[:-1] %}
+    <span class="text-slate-300">/</span>
+    <a href="{{ url_for('tasks.detail', task_id=crumb.id) }}"
+       class="hover:text-emerald-700">{{ crumb.title }}</a>
+  {% endfor %}
+  <span class="text-slate-300">/</span>
+  <span class="text-slate-900 font-semibold">{{ breadcrumb[-1].title }}</span>
+</nav>
+{% endif %}
+<div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+  <div class="card p-6 md:col-span-2">
+    {# MARSOUD-TASKS-P62 - compact action toolbar #}
+    <style>
+    .td-act{gap:.4rem}
+    .td-act .badge{font-size:.75rem;padding:.22rem .65rem}
+    .td-act .btn-secondary{padding:.26rem .75rem;font-size:.75rem;line-height:1.5;border-radius:999px;font-weight:600;display:inline-flex;align-items:center;gap:.25rem;white-space:nowrap;box-shadow:none}
+    .td-act form{display:inline-flex;margin:0}
+    .td-act form[action*="/delete"]{margin-inline-start:auto}
+    .td-act form[action*="/delete"] .btn-secondary{padding:.26rem .6rem}
+    </style>
+    {# MARSOUD-TASKS-P60 - title gets its own full-width row; actions wrap below #}
+    <div class="flex flex-col gap-3 mb-4">
+      <div class="w-full min-w-0">
+        <h2 class="text-2xl font-bold text-navy-900 break-words">{{ task.title }}</h2>
         <div class="text-sm text-slate-500 mt-1">
-          {% if task.project %}في مشروع: <a href="{{ url_for('projects.detail', project_id=task.project_id) }}" class="text-brand-600 hover:underline">{{ task.project.name }}</a>
+          {# MARSOUD-PERMISSION-BOUNCE-02 — projects.detail enforces
+             projects.view; accountant and hr_manager reach tasks but not
+             projects. Show the project NAME either way. #}
+          {% if task.project %}في مشروع:
+            {% if can_access_endpoint('projects.detail') %}<a href="{{ url_for('projects.detail', project_id=task.project_id) }}" class="text-emerald-600 hover:underline">{{ task.project.name }}</a>
+            {% else %}<span class="text-slate-700">{{ task.project.name }}</span>{% endif %}
           {% else %}<span class="text-amber-700">📌 مهمة مستقلة (بدون مشروع)</span>
           {% endif %}
         </div>
+        {# MARSOUD-PARENT-CHILD-TASK-HIERARCHY (2026-08-09) —
+           parent chip. Kept in the header block so a reader
+           spots the relationship the moment they open the
+           page (breadcrumb tells them the depth; the chip
+           gives them a one-click jump). #}
+        {% if parent %}
+        <div class="mt-2">
+          <a href="{{ url_for('tasks.detail', task_id=parent.id) }}"
+             class="inline-flex items-center gap-1 text-xs px-2 py-1 rounded bg-slate-100 text-slate-700 hover:bg-emerald-50 hover:text-emerald-700">
+            🔗 مهمة أب: <span class="font-semibold">{{ parent.title }}</span>
+          </a>
+        </div>
+        {% endif %}
       </div>
-      <div class="flex items-center gap-2">
+      <div class="td-act flex items-center gap-2 flex-wrap pt-3 border-t border-slate-100">
         <span class="badge {{ task.priority.badge_class }}">{{ task.priority.label_ar }}</span>
-        <span class="badge {{ task.status.badge_class }} text-base px-3 py-1.5">{{ task.status.label_ar }}</span>
+        <span class="badge {{ task.status.badge_class }} ">{{ task.status.label_ar }}</span>
+        {% if task.is_overdue %}<span class="badge badge-overdue">⚠ متأخرة</span>
+        {% elif task.deadline_soon %}<span class="badge badge-partial">⏰ خلال 24 ساعة</span>{% endif %}
+        {# MARSOUD-TASK-CONTEXT — pass the origin list URL forward on
+           every write action from this page (edit → route reads it
+           back on POST success; delete → hidden field carried in the
+           form). Keeps the user inside whatever drill-down they
+           reached this task from. #}
+        {% set _rt = request.args.get('return_to') or '' %}
+        {# MARSOUD-TASKS-P43 - plain-text summary for WhatsApp / email #}
+        {% if task.deadline %}
+        {% set _g_dates = task.deadline.strftime('%Y%m%dT090000') ~ '/' ~ task.deadline.strftime('%Y%m%dT100000') %}
+        <a href="https://calendar.google.com/calendar/render?action=TEMPLATE&text={{ ('مهمة: ' ~ task.title)|urlencode }}&dates={{ _g_dates }}"
+           target="_blank" rel="noopener" class="btn-secondary text-sm" title="أضف إلى Google Calendar">📅 Google</a>
+        <a href="{{ url_for('calendar.download_ics', title='مهمة: ' ~ task.title, starts_at=task.deadline.strftime('%Y-%m-%dT09:00')) }}"
+           class="btn-secondary text-sm" title="تنزيل ملف التقويم لـ Apple Calendar أو Outlook">📲 كالندر الموبايل</a>
+        {% endif %}
+        <button type="button" class="btn-secondary text-sm" id="p43-copy"
+                data-title="{{ task.title }}"
+                data-project="{{ task.project.name if task.project else 'مهمة مستقلة' }}"
+                data-status="{{ task.status.label_ar }}"
+                data-priority="{{ task.priority.label_ar }}"
+                data-due="{{ task.deadline.isoformat() if task.deadline else '' }}"
+                data-who="{{ task.all_assignees|map(attribute='full_name')|join('، ') }}">نسخ ملخص</button>
         {% if has_permission('tasks.manage') %}
-        <a href="{{ url_for('tasks.edit', task_id=task.id) }}" class="btn-secondary text-sm">✎ تعديل</a>
+        <a href="{{ url_for('tasks.edit', task_id=task.id, return_to=_rt) if _rt else url_for('tasks.edit', task_id=task.id) }}"
+           class="btn-secondary text-sm">✎ تعديل كامل</a>
+        {# MARSOUD-TASKS-P59 - start a new task pre-filled from this one #}
+        <a href="{{ url_for('tasks.new', copy_from=task.id) }}" class="btn-secondary text-sm" title="نسخ بيانات المهمة في مهمة جديدة">نسخ كمهمة جديدة</a>
+        {# MARSOUD-TASKS-P61 - save this task as a reusable template #}
+        <form method="POST" action="{{ url_for('tasks.save_template', task_id=task.id) }}" class="inline"><button type="submit" class="btn-secondary text-sm" title="احفظ بيانات المهمة كقالب تبدأ منه مهام جديدة">حفظ كقالب</button></form>
+        {% endif %}
+        {# MARSOUD-PERM-FIX (PM scope) — delete is owner/admin only via the
+           dedicated tasks.delete permission, so a project manager who can
+           edit cannot delete. #}
+        {% if has_permission('tasks.delete') %}
+        <form method="POST" action="{{ url_for('tasks.delete', task_id=task.id) }}"
+              onsubmit="return confirm('حذف المهمة نهائياً مع كل مرفقاتها وتعليقاتها وسجل نشاطها؟ لا يمكن التراجع.');"
+              class="inline">
+          {% if _rt %}<input type="hidden" name="return_to" value="{{ _rt }}">{% endif %}
+          <button type="submit" title="حذف المهمة" class="btn-secondary text-sm text-rose-600 border-rose-200 hover:bg-rose-50">🗑 حذف</button>
+        </form>
         {% endif %}
       </div>
     </div>
 
+    {# MARSOUD-TASKS-P42 - summary strip + status stepper #}
+    {% set _days = p42_days if p42_days is defined else none %}
+    {% set _is_done = task.status.name == 'DONE' %}
+    {% set _sub_total = subtasks|length %}
+    {% set _sub_done = subtasks|selectattr('status.name', 'equalto', 'DONE')|list|length %}
+    {% set _assg = task.all_assignees|list %}
+    <div class="p42-strip">
+      <div class="p42-stat">
+        <span class="p42-lbl">الموعد</span>
+        {% if _is_done %}<b class="p42-v ok">مكتملة{% if task.completed_at %} <small>{{ task.completed_at | company_dt('%Y-%m-%d') }}</small>{% endif %}</b>
+        {% elif _days is none %}<b class="p42-v">بدون موعد</b>
+        {% elif _days < 0 %}<b class="p42-v late">متأخرة {{ -_days }} يوم</b>
+        {% elif _days == 0 %}<b class="p42-v soon">اليوم</b>
+        {% elif _days == 1 %}<b class="p42-v soon">غدًا</b>
+        {% else %}<b class="p42-v">بعد {{ _days }} يوم</b>{% endif %}
+        {% if task.deadline %}<span class="p42-sub">{{ task.deadline.isoformat() }}</span>{% endif %}
+      </div>
+      <div class="p42-stat">
+        <span class="p42-lbl">المكلّفون</span>
+        {% if _assg %}
+        <div class="p42-avs">{% for u in _assg[:4] %}<span class="p42-av" title="{{ u.full_name }}">{{ u.full_name[:1] }}</span>{% endfor %}{% if _assg|length > 4 %}<span class="p42-av more">+{{ _assg|length - 4 }}</span>{% endif %}</div>
+        {% else %}<b class="p42-v">—</b>{% endif %}
+      </div>
+      {% if _sub_total %}
+      <a class="p42-stat" href="#subtasks" style="text-decoration:none">
+        <span class="p42-lbl">المهام الفرعية</span>
+        <b class="p42-v">{{ _sub_done }} من {{ _sub_total }}</b>
+        <div class="p42-bar"><i style="width:{{ (_sub_done * 100 / _sub_total)|round|int }}%"></i></div>
+      </a>
+      {% endif %}
+      <a class="p42-stat" href="#comments" style="text-decoration:none">
+        <span class="p42-lbl">النشاط</span>
+        <b class="p42-v">{{ task.comments|length }} تعليق · {{ docs|list|length }} مرفق</b>
+      </a>
+    </div>
+    {% if can_edit %}
+    <form method="POST" action="{{ url_for('tasks.inline_edit', task_id=task.id) }}" class="p42-steps" aria-label="تغيير الحالة">
+      <input type="hidden" name="priority" value="{{ task.priority.name }}">
+      <input type="hidden" name="deadline" value="{{ task.deadline.isoformat() if task.deadline else '' }}">
+      {% for s in statuses %}<button type="submit" name="status" value="{{ s.name }}" class="p42-step{% if s == task.status %} on{% endif %}"{% if s == task.status %} disabled aria-current="true"{% endif %}>{{ s.label_ar }}</button>{% endfor %}
+    </form>
+    {% endif %}
+
+    <!-- ─── Inline-editable metadata grid ──────────────────────────── -->
+    {% if can_edit %}
+    <form method="POST" action="{{ url_for('tasks.inline_edit', task_id=task.id) }}"
+          class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm mb-4 bg-slate-50 rounded-lg p-3">
+      <label class="block">
+        <span class="text-slate-500 text-xs">الأولوية</span>
+        <select name="priority" class="select text-sm mt-1" onchange="this.form.submit()">
+          {% for p in priorities %}<option value="{{ p.name }}" {% if p == task.priority %}selected{% endif %}>{{ p.label_ar }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="block">
+        <span class="text-slate-500 text-xs">الموعد النهائي</span>
+        <input type="date" name="deadline" value="{{ task.deadline.isoformat() if task.deadline else '' }}"
+               class="input text-sm mt-1" onchange="this.form.submit()">
+      </label>
+      <label class="block">
+        <span class="text-slate-500 text-xs">الحالة</span>
+        <select name="status" class="select text-sm mt-1" onchange="this.form.submit()">
+          {% for s in statuses %}<option value="{{ s.name }}" {% if s == task.status %}selected{% endif %}>{{ s.label_ar }}</option>{% endfor %}
+        </select>
+      </label>
+      <div class="block">
+        <span class="text-slate-500 text-xs">المرحلة</span>
+        <div class="font-semibold mt-1">{{ task.milestone.name if task.milestone else '—' }}</div>
+      </div>
+    </form>
+    {% else %}
     <div class="grid grid-cols-2 gap-x-6 gap-y-2 text-sm mb-4">
-      <div><span class="text-slate-500">المُعيَّن إليه:</span> {{ task.assigned_to.full_name if task.assigned_to else '—' }}</div>
+      <div><span class="text-slate-500">الأولوية:</span> {{ task.priority.label_ar }}</div>
+      <div><span class="text-slate-500">الحالة:</span> {{ task.status.label_ar }}</div>
       <div><span class="text-slate-500">المرحلة:</span> {{ task.milestone.name if task.milestone else '—' }}</div>
       <div><span class="text-slate-500">Deadline:</span>
-        {% if task.deadline %}
-          <span class="font-mono {% if task.is_overdue %}text-rose-600 font-bold{% endif %}">{{ task.deadline.isoformat() }}{% if task.is_overdue %} ⚠ متأخرة{% endif %}</span>
-        {% else %}—{% endif %}
+        {% if task.deadline %}<span class="font-mono">{{ task.deadline.isoformat() }}</span>{% else %}—{% endif %}
       </div>
-      <div><span class="text-slate-500">أُنشئت:</span> <span class="font-mono">{{ task.created_at.strftime('%Y-%m-%d') }}</span></div>
-      {% if task.completed_at %}<div><span class="text-slate-500">أُكملت:</span> <span class="font-mono">{{ task.completed_at.strftime('%Y-%m-%d %H:%M') }}</span></div>{% endif %}
+    </div>
+    {% endif %}
+
+    <div class="text-xs text-slate-500 mb-4">
+      أُنشئت <span class="font-mono">{{ task.created_at | company_dt('%Y-%m-%d') }}</span>
+      {# MARSOUD-CLICKABLE-ASSIGNEE — creator name links to their board. #}
+      {% if task.created_by %} بواسطة <a href="{{ url_for('tasks.index', scope='employees', user_id=task.created_by.id) }}"
+         class="font-semibold text-brand-600 hover:underline"
+         title="افتح كل مهام {{ task.created_by.full_name|e }}">{{ task.created_by.full_name }}</a>{% endif %}
+      {% if task.completed_at %} · أُكملت <span class="font-mono">{{ task.completed_at | company_dt('%Y-%m-%d %H:%M') }}</span>{% endif %}
     </div>
 
-    {% if task.description %}
-    <div class="bg-slate-50 rounded-lg p-3 text-sm whitespace-pre-wrap mb-3">{{ task.description }}</div>
+    <!-- ─── Description (MARSOUD: creator-only edit) ───────────────── -->
+    {# MARSOUD-RICH-TEXT-EDITOR-01 (2026-09-17) — was plain-text with
+       `whitespace-pre-wrap | linkify`. Now uses the `rich_text`
+       filter which handles both HTML content (sanitized) and legacy
+       plain-text (escaped + nl2br), + the reusable editor macro on
+       the inline-edit form.  The linkify filter's job (auto-linking
+       bare URLs in plain text) is folded into the sanitizer's
+       bleach.linkify pass, so no need to double-run it. #}
+    {% import "_rich_text_editor.html" as rte %}
+    {% set is_creator = task.created_by_id and task.created_by_id == current_user.id %}
+    {% if can_edit and is_creator %}
+    <div class="bg-slate-50 rounded-lg p-3 mb-3">
+      <div class="text-xs text-slate-500 font-semibold mb-1">📝 الوصف</div>
+      {% if task.description %}
+      <div class="text-sm mb-2 rich-text-display">{{ task.description | rich_text }}</div>
+      {% endif %}
+      <details {% if not task.description %}open{% endif %}>
+        <summary class="cursor-pointer text-xs text-slate-500">✎ تعديل الوصف</summary>
+        {{ rte.assets() }}
+        <form method="POST" action="{{ url_for('tasks.inline_edit', task_id=task.id) }}" class="mt-2">
+          {{ rte.editor(
+               name="description",
+               value=(task.description or ""),
+               placeholder="وصف المهمة…",
+               height="10rem") }}
+          <button type="submit" class="btn-primary text-sm mt-2">حفظ الوصف</button>
+        </form>
+      </details>
+    </div>
+    {% elif task.description %}
+    <div class="bg-slate-50 rounded-lg p-3 mb-3">
+      <div class="text-xs text-slate-500 font-semibold mb-1">
+        📝 الوصف
+        {% if not is_creator %}<span class="text-slate-500 font-normal">(للقراءة — لا يمكن تعديله إلا من قِبل من أنشأ المهمة)</span>{% endif %}
+      </div>
+      <div class="text-sm rich-text-display">{{ task.description | rich_text }}</div>
+    </div>
     {% endif %}
     {% if task.notes %}
     <div class="bg-amber-50 border border-amber-200 rounded-lg p-3 text-sm whitespace-pre-wrap mb-4">
       <div class="text-xs text-amber-700 font-semibold mb-1">ملاحظات</div>
-      {{ task.notes }}
+      {{ task.notes | linkify }}
     </div>
     {% endif %}
 
+    {# MARSOUD-PARENT-CHILD-TASK-HIERARCHY (2026-08-09) —
+       subtasks live BETWEEN Notes and Comments on purpose:
+       ticket rule "first-class task content, not a discussion
+       afterthought". Each row is a link to its own full task
+       page — a subtask is just a task with parent_task_id set,
+       same URL scheme, same permissions. The "+ إضافة مهمة
+       فرعية" link seeds ?parent_task_id=<id> so the form
+       pre-selects this task as parent. #}
+    <hr class="my-4">
+    <div id="subtasks">
+      <div class="flex items-center justify-between mb-2">
+        <h3 class="font-bold text-navy-900">
+          🧩 المهام الفرعية
+          <span class="text-xs text-slate-500 font-normal">({{ subtasks|length }})</span>
+        </h3>
+        {% if can_edit %}
+        <a href="{{ url_for('tasks.new',
+                             parent_task_id=task.id,
+                             return_to=request.full_path) }}"
+           class="text-emerald-700 hover:underline text-xs">
+          + إضافة مهمة فرعية
+        </a>
+        {% endif %}
+      </div>
+      {# MARSOUD-TASKS-P45 - quick add a subtask: type a title, press Enter #}
+      {% if can_edit and has_permission('tasks.manage') %}
+      <form class="p45-add" id="p45-form" data-url="{{ url_for('tasks.subtask_add', task_id=task.id) }}" autocomplete="off">
+        <input type="text" name="title" maxlength="200" class="input text-sm" placeholder="أضف مهمة فرعية واضغط Enter" aria-label="عنوان المهمة الفرعية">
+        <input type="date" name="deadline" class="input text-sm" title="الموعد (اختياري)" aria-label="الموعد">
+        <button type="submit" class="btn-secondary text-sm">إضافة</button>
+      </form>
+      {% endif %}
+      {% if subtasks %}
+      <div class="p42-bar wide" title="{{ _sub_done }} من {{ _sub_total }}"><i style="width:{{ (_sub_done * 100 / _sub_total)|round|int }}%"></i></div>
+      <div class="overflow-x-auto">
+      <table class="data-table text-sm w-full" id="p43-subs">
+        <thead><tr>
+          <th class="text-right p43-chk"></th>
+          <th class="text-right">العنوان</th>
+          <th class="text-right">الحالة</th>
+          <th class="text-right">الأولوية</th>
+          <th class="text-right">الموعد</th>
+        </tr></thead>
+        <tbody>
+          {% for st in subtasks %}
+          {# MARSOUD-TASKS-P43 - tick a subtask done without leaving the page #}
+          <tr class="p43-row{% if st.status.name == 'DONE' %} done{% endif %}" data-st="{{ st.status.name }}">
+            <td class="p43-chk">{% if has_permission('tasks.manage') %}<input type="checkbox" class="p43-sub-chk" data-url="{{ url_for('tasks.status', task_id=st.id) }}" {% if st.status.name == 'DONE' %}checked{% endif %} aria-label="إنجاز المهمة الفرعية">{% endif %}</td>
+            <td>
+              <a href="{{ url_for('tasks.detail', task_id=st.id) }}"
+                 class="font-semibold text-navy-900 hover:text-emerald-700">
+                {{ st.title }}
+              </a>
+            </td>
+            <td><span class="badge p43-badge {{ st.status.badge_class }}">{{ st.status.label_ar }}</span></td>
+            <td><span class="badge {{ st.priority.badge_class }}">{{ st.priority.label_ar }}</span></td>
+            <td class="font-mono text-xs">{{ st.deadline.isoformat() if st.deadline else '—' }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      {% else %}
+      <div class="text-xs text-slate-500 py-3">لا توجد مهام فرعية بعد.</div>
+      {% endif %}
+    </div>
+
+    <!-- ─── Comments ──────────────────────────────────────────────── -->
+    <hr class="my-4">
+    <h3 id="comments" class="font-bold text-navy-900 mb-3">💬 التعليقات
+      <span class="text-xs text-slate-500 font-normal">({{ task.comments|length }})</span></h3>
+    <div class="space-y-2 mb-3">
+      {% for c in task.comments %}
+      <div class="bg-slate-50 rounded-lg p-3 p42-cmt">
+        <div class="flex items-center justify-between text-xs text-slate-500 mb-1">
+          {# MARSOUD-CLICKABLE-ASSIGNEE — comment author's name links
+             to their tasks board. #}
+          <div class="font-semibold p42-who">
+          {% if c.user %}<span class="p42-av sm">{{ c.user.full_name[:1] }}</span>{% endif %}
+          {% if c.user %}
+          <a href="{{ url_for('tasks.index', scope='employees', user_id=c.user.id) }}"
+             class="text-brand-600 hover:underline"
+             title="افتح كل مهام {{ c.user.full_name|e }}">{{ c.user.full_name }}</a>
+          {% else %}
+          <span class="text-slate-500">—</span>
+          {% endif %}
+          </div>
+          <div class="font-mono">{{ c.created_at | company_dt('%Y-%m-%d %H:%M') }}</div>
+        </div>
+        {# MARSOUD-MENTIONS — render `@[Name](user:ID)` tokens as
+           styled clickable badges via the `mentions` Jinja filter. #}
+        {# MARSOUD-LINKIFY — compose mentions first (produces <a>
+           badges for @-tagged users), then linkify plain URLs. #}
+        <div class="text-sm whitespace-pre-wrap">{{ c.content | mentions | linkify }}</div>
+      </div>
+      {% else %}
+      <div class="text-sm text-slate-500">لا توجد تعليقات بعد.</div>
+      {% endfor %}
+    </div>
+    {# MARSOUD-FORM-ONCE — data-once + global handler in base.html
+       disables the button after the first click so a slow network
+       + a second click won't post the comment twice.
+       MARSOUD-MENTIONS — data-mention flips on the @-autocomplete
+       widget so typing `@` opens a user picker. #}
+    <form method="POST" action="{{ url_for('tasks.comment_add', task_id=task.id) }}"
+          data-once class="flex gap-2">
+      <textarea name="content" rows="2" required data-mention
+                placeholder="أضف تعليقاً… استخدم @ لعمل mention لزميل"
+                class="input text-sm flex-1"></textarea>
+      <button type="submit" class="btn-primary text-sm self-end" title="Ctrl + Enter">إرسال</button>
+    </form>
+
+    <!-- ─── Attachments ────────────────────────────────────────────── -->
     <hr class="my-4">
     <h3 class="font-bold text-navy-900 mb-3">📎 المرفقات</h3>
     <div class="space-y-2 mb-3">
     {% for d in docs %}
       <div class="flex items-center justify-between bg-slate-50 rounded-lg p-3">
-        <a href="{{ d.file_path }}" target="_blank" class="text-sm font-semibold text-navy-900 hover:text-brand-600">📄 {{ d.name }}</a>
+        <div class="p42-file">
+          {% if d.mimetype and d.mimetype.startswith('image/') %}<img class="p42-thumb" loading="lazy" src="{{ d.file_path }}" alt="">{% endif %}
+          <div class="min-w-0">
+            <a href="{{ d.file_path }}" target="_blank" class="text-sm font-semibold text-navy-900 hover:text-emerald-600 break-words">{{ d.name }}</a>
+            <div class="text-[10px] text-slate-500">
+              {% if d.size_bytes %}{% set _kb = d.size_bytes / 1024 %}{% if _kb >= 1024 %}{{ (_kb / 1024)|round(1) }} م.ب{% else %}{{ _kb|round|int }} ك.ب{% endif %}{% endif %}
+              {% if d.created_at %} · {{ d.created_at | company_dt('%Y-%m-%d') }}{% endif %}
+            </div>
+          </div>
+        </div>
         {% if has_permission('tasks.manage') %}
         <form method="POST" action="{{ url_for('documents.delete', doc_id=d.id) }}" onsubmit="return confirm('حذف الملف؟')">
           <button type="submit" class="text-xs text-rose-600 hover:underline">حذف</button>
@@ -56,27 +410,199 @@
         {% endif %}
       </div>
     {% else %}
-      <div class="text-sm text-slate-400">لا توجد مرفقات بعد.</div>
+      <div class="text-sm text-slate-500">لا توجد مرفقات بعد.</div>
     {% endfor %}
     </div>
     {% if has_permission('tasks.manage') %}
     <form method="POST" action="{{ url_for('documents.upload', source_type='TASK', source_id=task.id) }}" enctype="multipart/form-data" class="flex flex-wrap items-end gap-2">
-      <input type="file" name="file" required accept=".pdf,.png,.jpg,.jpeg,.gif,.webp,.doc,.docx,.xls,.xlsx,.zip" class="text-sm">
+      <input type="file" name="file" required accept=".pdf,.png,.jpg,.jpeg,.gif,.webp,.heic,.heif,.doc,.docx,.xls,.xlsx,.zip,.md,.txt,.csv,.json" class="text-sm">
       <button type="submit" class="btn-secondary text-sm">+ رفع</button>
     </form>
     {% endif %}
   </div>
 
-  {% if has_permission('tasks.manage') %}
-  <div class="card p-5">
-    <h3 class="font-bold text-navy-900 mb-3">تغيير الحالة</h3>
-    <form method="POST" action="{{ url_for('tasks.status', task_id=task.id) }}" class="space-y-3">
-      <select name="new_status" required class="select text-sm">
-        {% for s in statuses %}{% if s != task.status %}<option value="{{ s.name }}">{{ s.label_ar }}</option>{% endif %}{% endfor %}
-      </select>
-      <button type="submit" class="btn-primary w-full text-sm">حفظ</button>
-    </form>
+  <!-- ─── Sidebar: assignees + activity ─────────────────────────────── -->
+  <div class="space-y-4">
+    <div class="card p-5">
+      <h3 class="font-bold text-navy-900 mb-3">👥 المكلَّفون</h3>
+      <div class="space-y-1 mb-3">
+        {# MARSOUD-TASK-ASSIGNEE-LINK — each assignee's name is a
+           direct link to /tasks/?scope=employees&user_id=<uid> so
+           the reader can jump to that person's board without
+           bouncing through the Employees index. Same pattern the
+           rest of the app uses for entity → detail navigation. #}
+        {% for u in task.all_assignees %}
+        <div class="flex items-center gap-2 text-sm">
+          <span class="w-7 h-7 rounded-full bg-emerald-100 text-emerald-700 font-bold flex items-center justify-center text-xs">{{ u.full_name[:1] }}</span>
+          <a href="{{ url_for('tasks.index', scope='employees', user_id=u.id) }}"
+             class="text-navy-900 hover:text-brand-600 hover:underline"
+             title="افتح كل مهام {{ u.full_name|e }}">{{ u.full_name }}</a>
+          {% if u.id == task.assigned_to_id %}
+          <span class="text-xs text-slate-500">(الأساسي)</span>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      {% if can_edit %}
+      <details>
+        <summary class="cursor-pointer text-xs text-emerald-700 font-semibold">تعديل المكلَّفين</summary>
+        <form method="POST" action="{{ url_for('tasks.update_assignees', task_id=task.id) }}" class="mt-2 space-y-2">
+          <div class="max-h-40 overflow-auto bg-slate-50 rounded p-2 space-y-1">
+            {% for u in users %}
+            <label class="flex items-center gap-2 text-sm">
+              <input type="checkbox" name="assignee_ids" value="{{ u.id }}"
+                     {% if u.id in current_assignee_ids %}checked{% endif %}>
+              {{ u.full_name }}
+            </label>
+            {% endfor %}
+          </div>
+          <button type="submit" class="btn-primary text-sm w-full">حفظ</button>
+        </form>
+      </details>
+      {% endif %}
+    </div>
+
+    <div class="card p-5">
+      <h3 class="font-bold text-navy-900 mb-3">📜 السجل</h3>
+      <div class="space-y-2 max-h-96 overflow-auto">
+        {% for a in task.activity %}
+        <div class="text-xs border-r-2 border-emerald-200 pe-2 pl-2">
+          <div class="text-slate-600">{{ activity_description(a) }}</div>
+          <div class="text-slate-500 font-mono">{{ a.created_at | company_dt('%Y-%m-%d %H:%M') }}</div>
+        </div>
+        {% else %}
+        <div class="text-sm text-slate-500">لا يوجد سجل بعد.</div>
+        {% endfor %}
+      </div>
+    </div>
   </div>
-  {% endif %}
 </div>
+{# MARSOUD-TASKS-P43 #}
+<script>
+(function(){
+  var BC={ {% for s in statuses %}"{{ s.name }}":"{{ s.badge_class }}"{% if not loop.last %},{% endif %}{% endfor %} };
+  function toast(msg,err){
+    var t=document.createElement('div'); t.className='p43-toast'+(err?' err':''); t.textContent=msg;
+    document.body.appendChild(t); setTimeout(function(){t.remove();},3200);
+  }
+  function token(){
+    var m=document.querySelector('meta[name="csrf-token"]'); if(m){return m.content;}
+    var i=document.querySelector('input[name="csrf_token"]'); return i?i.value:'';
+  }
+  /* --- subtasks: tick = DONE, untick = TODO --- */
+  var tbl=document.getElementById('p43-subs');
+  function recount(){
+    if(!tbl){return;}
+    var total=tbl.querySelectorAll('tbody tr.p43-row').length;
+    var done=tbl.querySelectorAll('tbody tr.p43-row.done').length;
+    var pct=total?Math.round(done*100/total):0;
+    var b=document.querySelector('a.p42-stat[href="#subtasks"] b.p42-v'); if(b){b.textContent=done+' من '+total;}
+    var i1=document.querySelector('a.p42-stat[href="#subtasks"] .p42-bar i'); if(i1){i1.style.width=pct+'%';}
+    var w=document.querySelector('.p42-bar.wide'); if(w){w.title=done+' من '+total; var i2=w.querySelector('i'); if(i2){i2.style.width=pct+'%';}}
+  }
+  if(tbl){
+    tbl.addEventListener('change',function(e){
+      var c=e.target; if(!c.classList||!c.classList.contains('p43-sub-chk')){return;}
+      var tr=c.closest('tr'), to=c.checked?'DONE':'TODO';
+      var fd=new FormData(); fd.append('new_status',to);
+      var h={'X-Requested-With':'fetch'}; var t=token(); if(t){h['X-CSRFToken']=t; fd.append('csrf_token',t);}
+      c.disabled=true;
+      fetch(c.dataset.url,{method:'POST',headers:h,body:fd,credentials:'same-origin'})
+      .then(function(r){return r.json().catch(function(){return {ok:false,error:'تعذر الحفظ'};});})
+      .then(function(j){
+        if(!j.ok){throw new Error(j.error||'تعذر الحفظ');}
+        tr.dataset.st=to; tr.classList.toggle('done',to==='DONE');
+        var bd=tr.querySelector('.p43-badge'); if(bd){bd.textContent=j.label||to; bd.className='badge p43-badge '+(BC[to]||'');}
+        recount(); toast('تم تحديث المهمة الفرعية');
+      })
+      .catch(function(err){c.checked=!c.checked; toast(err.message||'تعذر الحفظ',true);})
+      .then(function(){c.disabled=false;});
+    });
+  }
+  /* --- copy a plain-text summary (no emojis: safe for WhatsApp) --- */
+  var cp=document.getElementById('p43-copy');
+  if(cp){
+    cp.addEventListener('click',function(){
+      var d=cp.dataset, L=[];
+      L.push('المهمة: '+d.title);
+      L.push('المشروع: '+d.project);
+      L.push('الحالة: '+d.status);
+      L.push('الأولوية: '+d.priority);
+      L.push('الموعد: '+(d.due||'بدون موعد'));
+      L.push('المكلفون: '+(d.who||'-'));
+      L.push('الرابط: '+window.location.origin+window.location.pathname);
+      var text=L.join('\n'), old=cp.textContent;
+      function ok(){cp.textContent='تم النسخ'; setTimeout(function(){cp.textContent=old;},1800);}
+      function fallback(){
+        var ta=document.createElement('textarea'); ta.value=text; ta.style.position='fixed'; ta.style.opacity='0';
+        document.body.appendChild(ta); ta.select();
+        try{document.execCommand('copy'); ok();}catch(_){toast('تعذر النسخ',true);}
+        ta.remove();
+      }
+      if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(ok,fallback);}else{fallback();}
+    });
+  }
+  /* --- Ctrl/Cmd + Enter sends the comment --- */
+  var ta=document.querySelector('form[data-once] textarea[name="content"]');
+  if(ta){
+    ta.addEventListener('keydown',function(e){
+      if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){
+        e.preventDefault(); var f=ta.form; if(!f||!ta.value.trim()){return;}
+        if(f.requestSubmit){f.requestSubmit();}else{f.submit();}
+      }
+    });
+  }
+})();
+</script>
+{# MARSOUD-TASKS-P45 #}
+<script>
+(function(){
+  var f=document.getElementById('p45-form'); if(!f){return;}
+  function toast(msg,err){
+    var t=document.createElement('div'); t.className='p43-toast'+(err?' err':''); t.textContent=msg;
+    document.body.appendChild(t); setTimeout(function(){t.remove();},3200);
+  }
+  function token(){
+    var m=document.querySelector('meta[name="csrf-token"]'); if(m){return m.content;}
+    var i=document.querySelector('input[name="csrf_token"]'); return i?i.value:'';
+  }
+  function el(tag,cls,txt){var e=document.createElement(tag); if(cls){e.className=cls;} if(txt!==undefined){e.textContent=txt;} return e;}
+  function recount(tbl){
+    var total=tbl.querySelectorAll('tbody tr.p43-row').length, done=tbl.querySelectorAll('tbody tr.p43-row.done').length;
+    var pct=total?Math.round(done*100/total):0;
+    var b=document.querySelector('a.p42-stat[href="#subtasks"] b.p42-v'); if(b){b.textContent=done+' من '+total;}
+    var i1=document.querySelector('a.p42-stat[href="#subtasks"] .p42-bar i'); if(i1){i1.style.width=pct+'%';}
+    var w=document.querySelector('.p42-bar.wide'); if(w){w.title=done+' من '+total; var i2=w.querySelector('i'); if(i2){i2.style.width=pct+'%';}}
+    var h=document.querySelector('#subtasks h3 span'); if(h){h.textContent='('+total+')';}
+  }
+  function addRow(tbl,j){
+    var tr=el('tr','p43-row'); tr.setAttribute('data-st',j.status);
+    var c=el('td','p43-chk'); var cb=el('input','p43-sub-chk'); cb.type='checkbox'; cb.setAttribute('data-url',j.status_url); cb.setAttribute('aria-label','إنجاز المهمة الفرعية'); c.appendChild(cb); tr.appendChild(c);
+    var t=el('td'); var a=el('a','font-semibold text-navy-900 hover:text-emerald-700',j.title); a.href=j.url; t.appendChild(a); tr.appendChild(t);
+    var s=el('td'); s.appendChild(el('span','badge p43-badge '+(j.status_badge||''),j.label)); tr.appendChild(s);
+    var p=el('td'); p.appendChild(el('span','badge '+(j.priority_badge||''),j.priority_label)); tr.appendChild(p);
+    tr.appendChild(el('td','font-mono text-xs',j.deadline||'—'));
+    tbl.tBodies[0].appendChild(tr);
+  }
+  f.addEventListener('submit',function(e){
+    e.preventDefault();
+    var inp=f.querySelector('input[name="title"]'), title=(inp.value||'').trim();
+    if(!title){inp.focus(); return;}
+    var fd=new FormData(f); var h={'X-Requested-With':'fetch'}; var t=token(); if(t){h['X-CSRFToken']=t; fd.append('csrf_token',t);}
+    var btn=f.querySelector('button[type="submit"]'); btn.disabled=true;
+    fetch(f.dataset.url,{method:'POST',headers:h,body:fd,credentials:'same-origin'})
+    .then(function(r){return r.json().catch(function(){return {ok:false,error:'تعذر الحفظ'};});})
+    .then(function(j){
+      if(!j.ok){throw new Error(j.error||'تعذر الحفظ');}
+      var tbl=document.getElementById('p43-subs');
+      if(!tbl){window.location.hash='subtasks'; window.location.reload(); return;}
+      addRow(tbl,j); recount(tbl);
+      inp.value=''; var d=f.querySelector('input[name="deadline"]'); if(d){d.value='';}
+      inp.focus(); toast('تمت إضافة المهمة الفرعية');
+    })
+    .catch(function(err){toast(err.message||'تعذر الحفظ',true);})
+    .then(function(){btn.disabled=false;});
+  });
+})();
+</script>
 {% endblock %}

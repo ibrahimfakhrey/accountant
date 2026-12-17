@@ -1,8 +1,25 @@
 {% extends "base.html" %}
 {% block page_title %}{{ employee.name }}{% endblock %}
 {% block content %}
+{# MARSOUD-PERM-FIX-01 — split: employees.view sees personal + HR fields,
+   payroll.view unlocks every salary figure (basic, allowances, payslips,
+   accruals, total received). #}
+{% set can_view_payroll = has_permission('payroll.view') %}
+{% set can_manage_employees = has_permission('payroll.employees') %}
+{% set can_settle_accruals = has_permission('payroll.accruals') %}
+{# MARSOUD-ATTENDANCE-VIEW-01 (2026-08-08) — same role set as
+   hr_required (owner / admin / hr_manager). Gates the tiny
+   "monthly attendance" link so non-HR viewers don't see a link
+   that would 403 on click. #}
+{% set can_view_hr_attendance = has_permission('hr.manage') %}
+
+{# MARSOUD-CONTACT-STRIP — top-of-page contact bar #}
+{% with name=employee.name, phone=employee.phone, email=employee.email %}
+  {% include "_contact_strip.html" %}
+{% endwith %}
+
 <div class="grid grid-cols-3 gap-4">
-  <div class="card p-6 col-span-2">
+  <div class="card p-6 {% if not can_view_payroll %}col-span-3{% else %}col-span-2{% endif %}">
     <div class="flex items-start justify-between mb-5">
       <div>
         <div class="text-xs text-slate-500 font-mono">{{ employee.employee_number or '—' }}</div>
@@ -13,7 +30,9 @@
         {% if employee.status.value == 'ACTIVE' %}<span class="badge badge-paid">نشط</span>
         {% elif employee.status.value == 'SUSPENDED' %}<span class="badge badge-partial">موقوف</span>
         {% else %}<span class="badge badge-cancelled">منتهي العقد</span>{% endif %}
+        {% if can_manage_employees %}
         <a href="{{ url_for('payroll.edit_employee', employee_id=employee.id) }}" class="btn-secondary text-xs">✎ تعديل</a>
+        {% endif %}
       </div>
     </div>
 
@@ -24,7 +43,7 @@
         {% if employee.department %}<span class="badge badge-sent">{{ employee.department.name }}</span>{% else %}—{% endif %}
       </div>
       <div><span class="text-slate-500">المدير المباشر:</span> {{ employee.manager.name if employee.manager else '—' }}</div>
-      <div><span class="text-slate-500">نوع العقد:</span> {{ employee.contract_type.value if employee.contract_type else '—' }}</div>
+      <div><span class="text-slate-500">نوع العقد:</span> {{ employee.contract_type.label_ar if employee.contract_type else '—' }}</div>
       <div><span class="text-slate-500">بدء العمل:</span> {{ employee.start_date.isoformat() if employee.start_date else '—' }}</div>
       <div>
         <span class="text-slate-500">انتهاء العقد:</span>
@@ -42,8 +61,10 @@
       <div><span class="text-slate-500">الجنس:</span>
         {% if employee.gender %}{{ 'ذكر' if employee.gender.value == 'MALE' else 'أنثى' }}{% else %}—{% endif %}
       </div>
-      <div><span class="text-slate-500">الراتب الأساسي:</span> <span class="font-mono">{{ "%.2f"|format(employee.basic_salary) }}</span></div>
-      <div><span class="text-slate-500">البدلات الثابتة:</span> <span class="font-mono">{{ "%.2f"|format(employee.allowances) }}</span></div>
+      {% if can_view_payroll %}
+      <div><span class="text-slate-500">الراتب الأساسي:</span> <span class="font-mono">{{ employee.basic_salary|money }}</span></div>
+      <div><span class="text-slate-500">البدلات الثابتة:</span> <span class="font-mono">{{ employee.allowances|money }}</span></div>
+      {% endif %}
       {% if employee.notes %}
       <div class="col-span-2 bg-slate-50 border border-slate-200 rounded-lg p-3">
         <span class="text-slate-500 text-xs">ملاحظات:</span>
@@ -60,6 +81,7 @@
       {% endif %}
     </div>
 
+    {% if can_view_payroll %}
     <hr class="my-5 border-slate-100">
     <h3 class="font-bold text-navy-900 mb-3">سجل كشوف الرواتب</h3>
     <table class="data-table">
@@ -69,52 +91,208 @@
         <tr>
           <td>{{ line.run.period_month }}/{{ line.run.period_year }}</td>
           <td>{{ line.working_days }}</td>
-          <td class="text-left font-mono">{{ "%.2f"|format(line.basic) }}</td>
-          <td class="text-left font-mono">{{ "%.2f"|format(line.allowances) }}</td>
-          <td class="text-left font-mono text-emerald-600">{{ "%.2f"|format((line.overtime or 0) + (line.bonus or 0)) }}</td>
-          <td class="text-left font-mono text-red-600">{{ "%.2f"|format((line.deductions or 0) + (line.absence_deduction or 0) + (line.late_deduction or 0) + (line.advance_deduction or 0)) }}</td>
-          <td class="text-left font-mono font-bold">{{ "%.2f"|format(line.net) }}</td>
+          <td class="text-left font-mono">{{ line.basic|money }}</td>
+          <td class="text-left font-mono">{{ line.allowances|money }}</td>
+          <td class="text-left font-mono text-emerald-600">{{ ((line.overtime or 0) + (line.bonus or 0))|money }}</td>
+          <td class="text-left font-mono text-red-600">{{ ((line.deductions or 0) + (line.absence_deduction or 0) + (line.late_deduction or 0) + (line.advance_deduction or 0))|money }}</td>
+          <td class="text-left font-mono font-bold">{{ line.net|money }}</td>
           <td><a href="{{ url_for('payroll.payslip_pdf', run_id=line.run_id, line_id=line.id) }}" target="_blank" class="text-brand-600 hover:underline text-xs">PDF</a></td>
         </tr>
         {% else %}
-        <tr><td colspan="8" class="text-center text-slate-400 py-6">لا توجد كشوفات بعد</td></tr>
+        <tr><td colspan="8" class="text-center text-slate-500 py-6">لا توجد كشوفات بعد</td></tr>
         {% endfor %}
       </tbody>
     </table>
+    {% endif %}
+
+    {# ─── MARSOUD-HR-EMPLOYEE-DOCS-01 — per-employee papers ────── #}
+    {% if required_types is defined and has_permission('employees.view') %}
+    <hr class="my-5 border-slate-100">
+    <h3 class="font-bold text-navy-900 mb-3">📎 المستندات</h3>
+    {% if not required_types %}
+    <div class="text-sm text-slate-500 bg-slate-50 rounded p-3">
+      مفيش أنواع مستندات مضافة بعد.
+      {% if has_permission('document_types.manage') %}
+      <a href="{{ url_for('employee_documents.types_index') }}"
+         class="text-brand-600 hover:underline">أضف من هنا</a>
+      {% endif %}
+    </div>
+    {% else %}
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>المستند</th>
+          <th class="text-center">الحالة</th>
+          <th class="text-center">تاريخ التقديم</th>
+          <th class="text-center">تنتهي في</th>
+          <th class="text-center">ملف</th>
+          {% if has_permission('employee_documents.manage') %}<th></th>{% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for dt in required_types %}
+        {% set doc = documents_by_type.get(dt.id) %}
+        {% set today_iso = current_time.strftime('%Y-%m-%d') if current_time is defined else '' %}
+        {% set is_expired = doc and doc.expiry_date and dt.has_expiry and doc.expiry_date.isoformat() < today_iso %}
+        <tr>
+          <td class="font-semibold">
+            {{ dt.name_ar }}
+            {% if not dt.is_mandatory %}<span class="text-xs text-slate-400">(اختياري)</span>{% endif %}
+          </td>
+          <td class="text-center">
+            {% if not doc or doc.status.value == 'MISSING' %}
+              <span class="badge bg-red-50 text-red-700 border border-red-200">❌ ناقصة</span>
+            {% elif is_expired %}
+              <span class="badge bg-amber-50 text-amber-800 border border-amber-200">⚠️ منتهية</span>
+            {% else %}
+              <span class="badge bg-emerald-50 text-emerald-700 border border-emerald-200">✅ مقدّمة</span>
+            {% endif %}
+          </td>
+          <td class="text-center text-sm font-mono text-slate-600">
+            {% if doc and doc.submitted_date %}{{ doc.submitted_date.isoformat() }}{% else %}—{% endif %}
+          </td>
+          <td class="text-center text-sm font-mono text-slate-600">
+            {% if doc and doc.expiry_date %}{{ doc.expiry_date.isoformat() }}{% else %}—{% endif %}
+          </td>
+          <td class="text-center">
+            {% if doc and doc.file_storage_key %}
+              <a href="{{ url_for('employee_documents.file', employee_id=employee.id, doc_id=doc.id) }}"
+                 target="_blank" class="text-brand-600 hover:underline text-xs">📄 عرض</a>
+            {% else %}
+              <span class="text-slate-400 text-xs">—</span>
+            {% endif %}
+          </td>
+          {% if has_permission('employee_documents.manage') %}
+          <td>
+            <button type="button" class="text-brand-600 hover:underline text-xs"
+                    onclick="document.getElementById('doc-form-{{ dt.id }}').classList.toggle('hidden')">
+              {% if doc %}تحديث{% else %}تسجيل{% endif %}
+            </button>
+          </td>
+          {% endif %}
+        </tr>
+        {% if has_permission('employee_documents.manage') %}
+        <tr id="doc-form-{{ dt.id }}" class="hidden bg-slate-50/60">
+          <td colspan="6" class="py-3 px-3">
+            <form method="POST"
+                  action="{{ url_for('employee_documents.submit', employee_id=employee.id, type_id=dt.id) }}"
+                  enctype="multipart/form-data"
+                  class="grid grid-cols-1 md:grid-cols-5 gap-2 items-end">
+              <div>
+                <label class="block text-xs text-slate-500 mb-1">تاريخ التقديم</label>
+                <input type="date" name="submitted_date"
+                       value="{{ doc.submitted_date.isoformat() if doc and doc.submitted_date else '' }}"
+                       class="input text-sm">
+              </div>
+              {% if dt.has_expiry %}
+              <div>
+                <label class="block text-xs text-slate-500 mb-1">
+                  تاريخ انتهاء
+                  {% if dt.default_validity_months %}
+                    <span class="text-slate-400">(يُحسب تلقائيًا {{ dt.default_validity_months }} شهر)</span>
+                  {% endif %}
+                </label>
+                <input type="date" name="expiry_date"
+                       value="{{ doc.expiry_date.isoformat() if doc and doc.expiry_date else '' }}"
+                       class="input text-sm">
+              </div>
+              {% endif %}
+              <div>
+                <label class="block text-xs text-slate-500 mb-1">ملف (اختياري)</label>
+                <input type="file" name="file"
+                       accept=".pdf,.png,.jpg,.jpeg,.webp,.heic"
+                       class="input text-xs">
+              </div>
+              <div class="{% if dt.has_expiry %}md:col-span-1{% else %}md:col-span-2{% endif %}">
+                <label class="block text-xs text-slate-500 mb-1">ملاحظات</label>
+                <input type="text" name="notes"
+                       value="{{ doc.notes or '' if doc else '' }}"
+                       class="input text-sm">
+              </div>
+              <div>
+                <button type="submit" class="btn-primary w-full text-sm">💾 حفظ</button>
+              </div>
+            </form>
+          </td>
+        </tr>
+        {% endif %}
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+    {% endif %}
   </div>
 
+  {% if can_view_payroll or can_manage_employees %}
   <div class="space-y-4">
+    {% if can_view_payroll %}
     <div class="card p-5 bg-gradient-to-br from-navy-900 to-navy-700 text-white">
       <div class="text-xs text-navy-200 mb-1">إجمالي ما استلمه</div>
-      <div class="text-3xl font-bold font-mono">{{ "%.2f"|format(employee.total_received) }}</div>
-      <div class="text-xs text-navy-200 mt-1">{{ active_company.base_currency }} منذ {{ employee.start_date.isoformat() if employee.start_date else 'بداية التعاقد' }}</div>
+      <div class="text-3xl font-bold font-mono">{{ employee.total_received|money }}</div>
+      <div class="text-xs text-navy-200 mt-1">{{ active_company.base_currency|currency_ar }} منذ {{ employee.start_date.isoformat() if employee.start_date else 'بداية التعاقد' }}</div>
     </div>
 
     {% if outstanding > 0 %}
     <div class="card p-5 border-amber-200 bg-amber-50">
       <div class="text-xs text-amber-700 mb-1">رصيد مستحق على الشركة</div>
-      <div class="text-2xl font-bold font-mono text-amber-900">{{ "%.2f"|format(outstanding) }}</div>
-      <div class="text-xs text-amber-700 mt-1">{{ active_company.base_currency }}</div>
+      <div class="text-2xl font-bold font-mono text-amber-900">{{ outstanding|money }}</div>
+      <div class="text-xs text-amber-700 mt-1">{{ active_company.base_currency|currency_ar }}</div>
       <hr class="my-3 border-amber-200">
       <div class="space-y-2 text-sm">
+        {# MARSOUD-PARTIAL-SETTLE — each row shows the remaining balance
+           + an input to pay a portion of it. Leave the input empty to
+           pay the whole remainder (matches the old one-click behaviour). #}
         {% for a in open_accruals %}
         <div class="bg-white rounded p-2 border border-amber-100">
-          <div class="flex items-center justify-between">
-            <div>
-              <span class="font-mono font-bold">{{ "%.2f"|format(a.amount) }}</span>
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
+            <div class="min-w-0">
+              <span class="font-mono font-bold text-amber-800">{{ a.remaining|money }}</span>
               <span class="text-xs text-slate-500">من كشف {{ a.source_run.period_month }}/{{ a.source_run.period_year }}</span>
+              {% if a.paid_amount and a.paid_amount|float > 0 %}
+              <div class="text-[10px] text-slate-500 mt-0.5">
+                (اتسدد قبل كده: {{ a.paid_amount|money }} من {{ a.amount|money }})
+              </div>
+              {% endif %}
             </div>
-            <form method="POST" action="{{ url_for('payroll.settle_accrual_route', accrual_id=a.id) }}" class="inline" onsubmit="return confirm('سداد المبلغ من النقدية؟')">
-              <select name="payment_account_code" class="select text-xs inline-block w-auto">
-                <option value="1110">نقدي</option>
-                <option value="1120">بنك</option>
-              </select>
-              <button type="submit" class="text-emerald-700 text-xs hover:underline ms-1">سداد</button>
-            </form>
           </div>
+          {% if can_settle_accruals %}
+          <form method="POST" action="{{ url_for('payroll.settle_accrual_route', accrual_id=a.id) }}"
+                class="flex flex-wrap items-center gap-1"
+                onsubmit="return _confirmPartialPay(this, {{ a.remaining }})">
+            <input type="number" name="amount" step="0.01" min="0.01"
+                    max="{{ a.remaining }}"
+                    placeholder="المبلغ (فاضي = الكل)"
+                    class="input text-xs flex-1 min-w-[100px]"
+                    dir="ltr">
+            <select name="payment_account_code" class="select text-xs w-auto">
+              <option value="1110">نقدي</option>
+              <option value="1124">بنك</option>
+            </select>
+            <button type="submit"
+                    class="text-white bg-emerald-600 hover:bg-emerald-700 px-3 py-1 rounded text-xs">
+              سداد
+            </button>
+          </form>
+          {% endif %}
         </div>
         {% endfor %}
       </div>
+      <script>
+        function _confirmPartialPay(f, remaining) {
+          const amtInput = f.querySelector('input[name="amount"]');
+          const raw = (amtInput.value || '').trim();
+          if (!raw) {
+            return confirm('سداد كامل المتبقي (' + remaining.toFixed(2) + ')؟');
+          }
+          const v = parseFloat(raw);
+          if (isNaN(v) || v <= 0) { alert('قيمة غير صالحة'); return false; }
+          if (v > remaining + 0.005) {
+            alert('المبلغ أكبر من المتبقي (' + remaining.toFixed(2) + ')');
+            return false;
+          }
+          return confirm('سداد ' + v.toFixed(2) + '؟ (المتبقي بعدها: ' + (remaining - v).toFixed(2) + ')');
+        }
+      </script>
     </div>
     {% endif %}
 
@@ -124,15 +302,97 @@
       <div class="space-y-1 text-xs">
         {% for a in settled_accruals %}
         <div class="flex items-center justify-between text-slate-600">
-          <span>{{ a.settled_at.strftime('%Y-%m-%d') }}</span>
-          <span class="font-mono">{{ "%.2f"|format(a.amount) }}</span>
+          <span>{{ a.settled_at | company_dt('%Y-%m-%d') }}</span>
+          <span class="font-mono">{{ a.amount|money }}</span>
         </div>
         {% endfor %}
       </div>
     </div>
     {% endif %}
+    {% endif %}{# end can_view_payroll #}
 
-    {% if employee.status.value != 'TERMINATED' %}
+    {# MARSOUD-ADVANCES — سلف الموظف #}
+    {% if has_permission('advances.manage') %}
+    <div class="card p-5">
+      <div class="flex items-center justify-between mb-3 flex-wrap gap-2">
+        <h3 class="font-bold text-navy-900">💵 السلف</h3>
+        {% if not active_advance %}
+        <a href="{{ url_for('advances.new') }}" class="text-xs text-brand-600 hover:underline">+ سلفة جديدة</a>
+        {% endif %}
+      </div>
+
+      {% if active_advance %}
+      <div class="bg-amber-50 border border-amber-200 rounded-lg p-3 mb-3">
+        <div class="text-xs text-amber-700">الرصيد المتبقي</div>
+        <div class="text-2xl font-bold font-mono text-amber-900">{{ active_advance.remaining|money }}</div>
+        <div class="text-xs text-amber-700 mt-1">
+          من {{ active_advance.amount|money }} —
+          قسط {{ active_advance.monthly_installment|money }} × {{ active_advance.months }}
+        </div>
+        <form method="POST" action="{{ url_for('advances.cancel', advance_id=active_advance.id) }}" class="mt-2"
+              onsubmit="return confirm('إلغاء السلفة؟ سيُعكس قيد الصرف ويتوقف الخصم من الرواتب القادمة.');">
+          <input type="text" name="reason" placeholder="سبب الإلغاء (اختياري)" class="input text-xs mb-1">
+          <button type="submit" class="text-rose-600 text-xs hover:underline">إلغاء السلفة</button>
+        </form>
+      </div>
+
+      {# MARSOUD-ADVANCE-INSTALMENTS (2026-08-05) — which month each
+         instalment came out of, and which payroll run took it. A zero
+         row means the accountant deliberately skipped that month, which
+         is a different fact from the month never having been run. #}
+      {% if advance_repayments %}
+      <div class="mb-3">
+        <div class="text-xs font-semibold text-slate-600 mb-1">الأقساط المخصومة</div>
+        <table class="data-table text-xs">
+          <thead>
+            <tr><th>الشهر</th><th class="text-left">المبلغ</th><th>كشف الرواتب</th><th>المصدر</th></tr>
+          </thead>
+          <tbody>
+            {% for r in advance_repayments %}
+            <tr>
+              <td class="font-mono">{{ r.period_year }}-{{ "%02d"|format(r.period_month) }}</td>
+              <td class="text-left font-mono {{ 'text-slate-500' if r.amount|float < 0.005 else '' }}">
+                {{ r.amount|money }}
+              </td>
+              <td class="text-slate-500">{{ r.payroll_run.number if r.payroll_run else '—' }}</td>
+              <td>
+                {% if r.amount|float < 0.005 %}<span class="badge badge-cancelled">تخطّي</span>
+                {% elif r.manual %}<span class="badge badge-sent">يدوي</span>
+                {% else %}<span class="badge badge-paid">تلقائي</span>{% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+      {% endif %}
+
+      {% if advance_history %}
+      <table class="data-table text-xs">
+        <thead><tr><th>التاريخ</th><th class="text-left">المبلغ</th><th class="text-left">المتبقي</th><th>الحالة</th></tr></thead>
+        <tbody>
+          {% for a in advance_history %}
+          <tr>
+            <td class="font-mono">{{ a.disbursed_on.isoformat() }}</td>
+            <td class="text-left font-mono">{{ a.amount|money }}</td>
+            <td class="text-left font-mono">{{ a.remaining|money }}</td>
+            <td>
+              {% if a.status.value == 'ACTIVE' %}<span class="badge badge-partial">نشطة</span>
+              {% elif a.status.value == 'SETTLED' %}<span class="badge badge-paid">مسددة</span>
+              {% else %}<span class="badge badge-cancelled">ملغاة</span>{% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% elif not active_advance %}
+      <p class="text-sm text-slate-500">لا توجد سلف.</p>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    {% if can_manage_employees and employee.status.value != 'TERMINATED' %}
     <div class="card p-5 border-red-100 bg-red-50/50">
       <h3 class="font-bold text-red-800 mb-3">⚠ إنهاء العقد</h3>
       <form method="POST" action="{{ url_for('payroll.terminate', employee_id=employee.id) }}" class="space-y-2" onsubmit="return confirm('تأكيد إنهاء العقد؟ لا يمكن التراجع تلقائياً.')">
@@ -150,5 +410,16 @@
     <script>document.getElementById('term_date').value = new Date().toISOString().split('T')[0];</script>
     {% endif %}
   </div>
+  {% endif %}{# end can_view_payroll or can_manage_employees #}
 </div>
+
+{% if can_view_hr_attendance %}
+<div class="mt-4">
+  <a href="{{ url_for('hr.employee_attendance_detail',
+                       employee_id=employee.id) }}"
+     class="text-xs text-emerald-700 hover:underline">
+    📅 عرض الحضور الشهري لهذا الموظف →
+  </a>
+</div>
+{% endif %}
 {% endblock %}

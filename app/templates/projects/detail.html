@@ -5,11 +5,44 @@
   <div class="card p-6 col-span-2">
     <div class="flex items-start justify-between mb-4">
       <div>
-        <h2 class="text-2xl font-bold text-navy-900">{{ project.name }}</h2>
+        <div class="flex items-center gap-2 flex-wrap">
+          {% if project.number %}<span class="text-sm font-mono text-slate-500">{{ project.number }}</span>{% endif %}
+          <h2 class="text-2xl font-bold text-navy-900">{{ project.name }}</h2>
+        </div>
         <div class="text-sm text-slate-500 mt-1">{{ project.type }} · العميل: {{ project.customer.name if project.customer else '—' }}</div>
       </div>
-      <div class="text-left">
+      <div class="text-left flex items-center gap-2 flex-wrap">
         <span class="badge {{ project.status.badge_class }} text-base px-3 py-1.5">{{ project.status.label_ar }}</span>
+        {# MARSOUD-PROJECT-ARCHIVE (2026-08-10) — archived badge +
+           restore button when archived; archive button when live.
+           Same shape as tasks/detail.html. `has_permission` on
+           projects.archive gates the write; the route additionally
+           enforces _user_can_edit_project so a PM can only archive
+           projects they personally manage. #}
+        {% if project.archived_at %}
+        <span class="badge badge-neutral text-xs">
+          🗂 مؤرشف {{ project.archived_at | company_dt('%Y-%m-%d') }}
+        </span>
+        {% if has_permission('projects.archive') %}
+        <form method="POST"
+              action="{{ url_for('projects.unarchive', project_id=project.id) }}"
+              class="inline">
+          <button type="submit" class="btn-secondary text-sm">↩ استعادة</button>
+        </form>
+        {% endif %}
+        {% elif has_permission('projects.archive') %}
+        <form method="POST"
+              action="{{ url_for('projects.archive', project_id=project.id) }}"
+              onsubmit="return confirm('أرشفة المشروع؟ يمكن استعادته لاحقًا من صفحة الأرشيف.');"
+              class="inline">
+          <button type="submit" class="btn-secondary text-sm">🗂 أرشفة المشروع</button>
+        </form>
+        {% endif %}
+        {# MARSOUD-L — owner-only edit + delete entry point. #}
+        {% if current_role in ('owner', 'admin') %}
+        <a href="{{ url_for('projects.edit', project_id=project.id) }}"
+           class="btn-secondary text-sm">✎ تعديل المشروع</a>
+        {% endif %}
       </div>
     </div>
 
@@ -28,7 +61,14 @@
       <div><span class="text-slate-500">مدير المشروع:</span> {{ project.manager.full_name if project.manager else '—' }}</div>
       <div><span class="text-slate-500">تاريخ البداية:</span> <span class="font-mono">{{ project.start_date.isoformat() }}</span></div>
       <div><span class="text-slate-500">تاريخ النهاية:</span> <span class="font-mono">{{ project.end_date.isoformat() }}</span></div>
-      {% if project.lead %}<div><span class="text-slate-500">جاء من:</span> <a href="{{ url_for('leads.detail', lead_id=project.lead.id) }}" class="text-brand-600 hover:underline">عميل محتمل #{{ project.lead.id }}</a></div>{% endif %}
+      {# MARSOUD-PERMISSION-BOUNCE-02 — leads.detail enforces leads.view,
+         which project_manager and team_member lack. Keep the provenance
+         visible as text rather than hiding it behind a link that bounces. #}
+      {% if project.lead %}<div><span class="text-slate-500">جاء من:</span>
+        {% set lead_label = 'عميل محتمل ' ~ (project.lead.number or ('#' ~ project.lead.id)) %}
+        {% if can_access_endpoint('leads.detail') %}<a href="{{ url_for('leads.detail', lead_id=project.lead.id) }}" class="text-brand-600 hover:underline">{{ lead_label }}</a>
+        {% else %}<span class="text-slate-700">{{ lead_label }}</span>{% endif %}
+      </div>{% endif %}
     </div>
 
     {% if project.notes %}
@@ -41,22 +81,53 @@
     </div>
     <div class="space-y-2 mb-4">
     {% for m in project.milestones %}
-      <div class="flex items-center justify-between py-2 px-3 bg-slate-50 rounded-lg">
-        <div>
-          {% if m.is_done %}<span class="text-emerald-600">✓</span>{% else %}<span class="text-slate-400">○</span>{% endif %}
-          <span class="font-semibold {% if m.is_done %}line-through text-slate-400{% endif %}">{{ m.name }}</span>
-          {% if m.target_date %}<span class="text-xs text-slate-500 mr-2">— {{ m.target_date.isoformat() }}</span>{% endif %}
+      <div class="py-2 px-3 bg-slate-50 rounded-lg">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex-1 min-w-0">
+            {% if m.is_done %}<span class="text-emerald-600">✓</span>{% else %}<span class="text-slate-500">○</span>{% endif %}
+            <span class="font-semibold {% if m.is_done %}line-through text-slate-500{% endif %}">{{ m.name }}</span>
+            {% if m.target_date %}<span class="text-xs text-slate-500 mr-2">— {{ m.target_date.isoformat() }}</span>{% endif %}
+          </div>
+          {% if can_edit %}
+          <div class="flex items-center gap-2 flex-shrink-0">
+            <form method="POST" action="{{ url_for('projects.milestone_toggle', project_id=project.id, m_id=m.id) }}">
+              <button type="submit" class="text-xs text-brand-600 hover:underline">{{ 'إلغاء الإكمال' if m.is_done else 'تأشير كمكتملة' }}</button>
+            </form>
+            <button type="button" onclick="_toggleMsEdit({{ m.id }})"
+                    class="text-xs text-slate-500 hover:text-navy-900 hover:underline">✎ تعديل</button>
+            <form method="POST" action="{{ url_for('projects.milestone_delete', project_id=project.id, m_id=m.id) }}"
+                  onsubmit="return confirm('حذف المرحلة \'{{ m.name|e }}\'؟ المهام المرتبطة بها هترجع بدون مرحلة.');">
+              <button type="submit" class="text-xs text-rose-600 hover:underline">🗑 حذف</button>
+            </form>
+          </div>
+          {% endif %}
         </div>
+        {# Inline edit form — hidden by default #}
         {% if can_edit %}
-        <form method="POST" action="{{ url_for('projects.milestone_toggle', project_id=project.id, m_id=m.id) }}">
-          <button type="submit" class="text-xs text-brand-600 hover:underline">{{ 'إلغاء الإكمال' if m.is_done else 'تأشير كمكتملة' }}</button>
+        <form method="POST" action="{{ url_for('projects.milestone_edit', project_id=project.id, m_id=m.id) }}"
+              id="ms-edit-{{ m.id }}" style="display:none"
+              class="mt-2 flex gap-2 items-center">
+          <input type="text" name="name" value="{{ m.name }}" required
+                  class="input text-sm flex-1">
+          <input type="date" name="target_date"
+                  value="{{ m.target_date.isoformat() if m.target_date else '' }}"
+                  class="input text-sm" style="width:11rem">
+          <button type="submit" class="btn-primary text-xs">حفظ</button>
+          <button type="button" onclick="_toggleMsEdit({{ m.id }})"
+                  class="text-xs text-slate-500 hover:underline">إلغاء</button>
         </form>
         {% endif %}
       </div>
     {% else %}
-      <div class="text-sm text-slate-400">لا توجد مراحل بعد.</div>
+      <div class="text-sm text-slate-500">لا توجد مراحل بعد.</div>
     {% endfor %}
     </div>
+    <script>
+    function _toggleMsEdit(id) {
+      const f = document.getElementById("ms-edit-" + id);
+      if (f) f.style.display = (f.style.display === "none") ? "" : "none";
+    }
+    </script>
     {% if can_edit %}
     <form method="POST" action="{{ url_for('projects.milestone_new', project_id=project.id) }}" class="flex gap-2">
       <input type="text" name="name" placeholder="اسم المرحلة" required class="input text-sm">
@@ -75,7 +146,7 @@
         <div>
           <a href="{{ d.file_path }}" target="_blank" class="font-semibold text-sm text-navy-900 hover:text-brand-600">📄 {{ d.name }}</a>
           <div class="text-xs text-slate-500 mt-1">
-            {{ d.created_at.strftime('%Y-%m-%d') }}
+            {{ d.created_at | company_dt('%Y-%m-%d') }}
             · <span class="badge {% if d.visibility == 'CLIENT' %}badge-paid{% else %}badge-neutral badge-draft{% endif %} text-[10px]">{% if d.visibility == 'CLIENT' %}مرئي للعميل{% else %}داخلي{% endif %}</span>
           </div>
         </div>
@@ -86,7 +157,7 @@
         {% endif %}
       </div>
     {% else %}
-      <div class="text-sm text-slate-400">لا توجد ملفات بعد.</div>
+      <div class="text-sm text-slate-500">لا توجد ملفات بعد.</div>
     {% endfor %}
     </div>
     {% if can_edit %}
@@ -111,7 +182,7 @@
             {% if fb.approved %}<span class="badge badge-paid text-xs ms-2">معتمد</span>{% endif %}
           </div>
           {% if fb.comment %}<div class="text-xs text-slate-600 mt-1">{{ fb.comment }}</div>{% endif %}
-          <div class="text-xs text-slate-400 font-mono mt-1">{{ fb.submitted_at.strftime('%Y-%m-%d %H:%M') }}</div>
+          <div class="text-xs text-slate-500 font-mono mt-1">{{ fb.submitted_at | company_dt('%Y-%m-%d %H:%M') }}</div>
         </div>
         {% if can_edit and not fb.approved %}
         <form method="POST" action="{{ url_for('audit_log.feedback_approve', project_id=project.id, fb_id=fb.id) }}">
@@ -135,7 +206,7 @@
           <span class="badge {{ ev.to_status.badge_class }}">{{ ev.to_status.label_ar }}</span>
           {% if ev.note %}<span class="text-xs text-slate-500"> — {{ ev.note }}</span>{% endif %}
         </div>
-        <div class="text-xs text-slate-400 font-mono">{{ ev.created_at.strftime('%Y-%m-%d %H:%M') }}</div>
+        <div class="text-xs text-slate-500 font-mono">{{ ev.created_at | company_dt('%Y-%m-%d %H:%M') }}</div>
       </div>
     {% endfor %}
     </div>

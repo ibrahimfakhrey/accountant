@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% block page_title %}عهدي العينية{% endblock %}
+{% block content %}
+{# MARSOUD-CUSTODY-PORTAL-P90 — redesigned /my/items. Same route, same
+   variables (custodies, requests, available, employee), same form action
+   + field names (item_id, purpose). #}
+{% set k = namespace(active=0, pend=0) %}
+{% for c in custodies %}{% if c.status.value == 'ACTIVE' %}{% set k.active = k.active + 1 %}{% endif %}{% endfor %}
+{% for r in requests %}{% if r.status.value == 'PENDING' %}{% set k.pend = k.pend + 1 %}{% endif %}{% endfor %}
+
+{% include "portal_emp/_cu_kit.html" %}
+<div class="cu">
+  <div class="cu-top">
+    <div>
+      <h2 class="cu-title">📦 عهدي العينية</h2>
+      <div class="cu-sub">الأجهزة والأدوات اللي مسلّمة لك، وطلبات الاستلام</div>
+    </div>
+    <a class="cu-btn sec" href="{{ url_for('portal_emp.account') }}">← حسابي</a>
+  </div>
+
+  <div class="cu-grid cu-g3" style="margin-bottom:14px">
+    <div class="cu-kpi em"><div class="cu-kpi-l">لدي حالياً</div><div class="cu-kpi-v">{{ k.active }}</div><div class="cu-kpi-s">عنصر في عهدتك</div></div>
+    <div class="cu-kpi am"><div class="cu-kpi-l">طلبات قيد الانتظار</div><div class="cu-kpi-v">{{ k.pend }}</div><div class="cu-kpi-s">بانتظار اعتماد المحاسب</div></div>
+    <div class="cu-kpi sk"><div class="cu-kpi-l">عناصر متاحة للطلب</div><div class="cu-kpi-v">{{ available|length }}</div><div class="cu-kpi-s">مفيهاش عهدة نشطة</div></div>
+  </div>
+
+  {# ─── Request an item ───────────────────────────────────────── #}
+  <details class="cu-det" {{ 'open' if not custodies and not requests else '' }}>
+    <summary>+ طلب استلام عنصر</summary>
+    {% if available %}
+    <form method="POST" action="{{ url_for('portal_emp.items_request_new') }}" class="cu-form"
+          data-once data-once-label="جاري الإرسال...">
+      <div class="full">
+        <label class="cu-lbl">اختر العنصر</label>
+        {% if available|length > 6 %}
+        <div class="cu-pick-top"><input type="search" class="cu-in" id="pick-q" data-cu-search="pick-list" placeholder="🔍 ابحث بالاسم أو الرقم التسلسلي أو التصنيف"></div>
+        {% endif %}
+        <div class="cu-pick-list" id="pick-list">
+          {% for it in available %}
+          <label class="cu-pick" data-q="{{ it.name }} {{ it.serial_number or '' }} {{ it.category or '' }}">
+            <input type="radio" name="item_id" value="{{ it.id }}" required>
+            <span class="cu-pick-b"><b>{{ it.name }}</b>
+              <small>{% if it.category %}{{ it.category }}{% else %}بدون تصنيف{% endif %}{% if it.serial_number %} · <span dir="ltr">SN: {{ it.serial_number }}</span>{% endif %}</small></span>
+          </label>
+          {% endfor %}
+        </div>
+        <div class="cu-empty" id="pick-list-none" style="display:none;margin-top:8px">مفيش عنصر بالاسم ده.</div>
+      </div>
+      <div class="full">
+        <label class="cu-lbl" for="it-purpose">الغرض</label>
+        <input type="text" name="purpose" id="it-purpose" required class="cu-in" placeholder="مثلاً: مطلوب للعمل من المنزل / لمشروع كذا">
+        <div class="cu-chips">
+          {% for t in ['للعمل من المنزل', 'لمشروع جديد', 'بديل لجهاز تالف', 'للاستخدام اليومي'] %}<button type="button" class="cu-chip" data-fill="it-purpose" data-value="{{ t }}">{{ t }}</button>{% endfor %}
+        </div>
+      </div>
+      <div class="full"><button type="submit" class="cu-btn block">إرسال الطلب للاعتماد</button></div>
+    </form>
+    {% else %}
+    <div class="cu-empty" style="margin-bottom:14px">مافيش عناصر متاحة للطلب حالياً.</div>
+    {% endif %}
+  </details>
+
+  {# ─── Custodies ─────────────────────────────────────────────── #}
+  <div class="cu-card">
+    <h3 class="cu-h">عهدي الحالية والسابقة <small>آخر 50</small></h3>
+    {% if custodies %}
+    <div class="cu-filt" data-cu-filter="ic-list">
+      <button type="button" class="cu-fb is-on" data-f="all">الكل ({{ custodies|length }})</button>
+      <button type="button" class="cu-fb" data-f="now">لدي حالياً ({{ k.active }})</button>
+      <button type="button" class="cu-fb" data-f="past">سابقة</button>
+    </div>
+    <div class="cu-list" id="ic-list">
+      {% for c in custodies %}
+      {% set s = c.status.value %}
+      <div class="cu-item" data-st="{{ 'now' if s == 'ACTIVE' else 'past' }}">
+        <div class="cu-item-h">
+          <div>
+            <div class="cu-item-t">{{ c.item.name }}</div>
+            <div class="cu-item-s">عهدة #{{ c.id }}{% if c.item.category %} · {{ c.item.category }}{% endif %}{% if c.item.serial_number %} · <span dir="ltr">SN: {{ c.item.serial_number }}</span>{% endif %}</div>
+          </div>
+          {% if s == 'ACTIVE' %}<span class="cu-b s">لدي حالياً</span>
+          {% elif s == 'RETURNED_GOOD' %}<span class="cu-b a">سُلِّمت سليمة</span>
+          {% elif s == 'RETURNED_DAMAGED' %}<span class="cu-b r">تالفة</span>
+          {% elif s == 'LOST' %}<span class="cu-b r">فقد</span>
+          {% elif s == 'TRANSFERRED' %}<span class="cu-b p">محولة</span>
+          {% else %}<span class="cu-b o">{{ s }}</span>{% endif %}
+        </div>
+        <div class="cu-foot">
+          <span>تسليم: <span dir="ltr">{{ c.handed_over_on.isoformat() }}</span>{% if c.settled_on %} · تسوية: <span dir="ltr">{{ c.settled_on.isoformat() }}</span>{% endif %}</span>
+          <a class="cu-link" href="{{ url_for('portal_emp.items_detail', custody_id=c.id) }}">التفاصيل ←</a>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="cu-empty" id="ic-list-empty" style="display:none">مفيش عهد في التصنيف ده.</div>
+    {% else %}
+    <div class="cu-empty">لا يوجد عهد بعد. اطلب عنصر من الأعلى.</div>
+    {% endif %}
+  </div>
+
+  {# ─── Requests ──────────────────────────────────────────────── #}
+  <div class="cu-card">
+    <h3 class="cu-h">طلباتي <small>آخر 30</small></h3>
+    {% if requests %}
+    <div class="cu-list">
+      {% for r in requests %}
+      {% set s = r.status.value %}
+      <div class="cu-item">
+        <div class="cu-item-h">
+          <div>
+            <div class="cu-item-t">{{ r.item.name }}</div>
+            <div class="cu-item-s">طلب #{{ r.id }} · {{ (r.purpose or '—')[:70] }}</div>
+          </div>
+          {% if s == 'PENDING' %}<span class="cu-b p">قيد الانتظار</span>
+          {% elif s == 'APPROVED' %}<span class="cu-b a">معتمدة</span>
+          {% else %}<span class="cu-b r">مرفوضة</span>{% endif %}
+        </div>
+        {% if r.review_note %}<div class="cu-hint">ملاحظة المراجع: {{ r.review_note }}</div>{% endif %}
+        <div class="cu-foot"><span dir="ltr">{{ r.created_at | company_dt('%Y-%m-%d') if r.created_at else '' }}</span></div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="cu-empty">لا يوجد طلبات.</div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

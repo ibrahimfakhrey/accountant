@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<true/>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleDisplayName</key>
+	<string>Marsoud</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>marsoud</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(FLUTTER_BUILD_NAME)</string>
+	<key>CFBundleSignature</key>
+	<string>????</string>
+	<key>CFBundleVersion</key>
+	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+		<key>UISceneConfigurations</key>
+		<dict>
+			<key>UIWindowSceneSessionRoleApplication</key>
+			<array>
+				<dict>
+					<key>UISceneClassName</key>
+					<string>UIWindowScene</string>
+					<key>UISceneConfigurationName</key>
+					<string>flutter</string>
+					<key>UISceneDelegateClassName</key>
+					<string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
+					<key>UISceneStoryboardFile</key>
+					<string>Main</string>
+				</dict>
+			</array>
+		</dict>
+	</dict>
+	<key>UIApplicationSupportsIndirectInputEvents</key>
+	<true/>
+	<!-- MARSOUD-MOBILE-SHIP-READY-01 (C4) — required so iOS renders
+	     the runtime permission prompt. Without them, Geolocator's
+	     first call hard-crashes on iOS with an unhelpful "usage
+	     description missing" abort. Both are shown to the user
+	     verbatim on the OS prompt. -->
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>يستخدم تطبيق مرصود موقعك لتسجيل حضورك وانصرافك من موقع الشركة.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>يستخدم تطبيق مرصود موقعك لتسجيل حضورك وانصرافك من موقع الشركة.</string>
+	<!-- MARSOUD-MOBILE-XCODE-CLOUD-01 (2026-09-09) — background modes
+	     required by firebase_messaging so silent pushes wake the
+	     app + a token-refresh callback can complete outside the
+	     foreground. `remote-notification` is what makes background
+	     data pushes work at all; `fetch` covers the periodic
+	     backend-driven refresh path. -->
+	<!-- MARSOUD-MOBILE-BIOMETRIC-01 (2026-09-17) — required so iOS
+	     shows the Face ID permission dialog + our auth-prompt sheet.
+	     Without this string, LocalAuthentication.authenticate hard-
+	     fails on any device with Face ID (older iPhones with Touch ID
+	     don't need the string, but it's cheap to ship it everywhere).
+	     The text is what the user reads in the OS prompt itself. -->
+	<key>NSFaceIDUsageDescription</key>
+	<string>يستخدم مرصود Face ID لقفل التطبيق وحماية بياناتك عند الدخول.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+		<string>remote-notification</string>
+	</array>
+	<key>UILaunchStoryboardName</key>
+	<string>LaunchScreen</string>
+	<key>UIMainStoryboardFile</key>
+	<string>Main</string>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+</dict>
+</plist>

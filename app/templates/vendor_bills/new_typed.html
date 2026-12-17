@@ -1,0 +1,579 @@
+{% extends "base.html" %}
+{% set is_expense = kind == 'EXPENSE' %}
+{% set is_asset = kind == 'FIXED_ASSET' %}
+{% set is_inventory = kind == 'INVENTORY' %}
+{% set kind_label = 'مصروف' if is_expense else ('أصل ثابت' if is_asset else 'مخزون') %}
+{% set kind_icon = '🧾' if is_expense else ('🏗' if is_asset else '📦') %}
+{# Inventory has no account column, so its footer spans one cell less.
+   MARSOUD-COST-CENTERS-02-EXPENSE-COVERAGE — expense/asset rows also
+   carry a cost-center dropdown, so their colspan gains one more. #}
+{% set foot_colspan = 3 if is_inventory else 5 %}
+{% block page_title %}فاتورة {{ kind_label }} جديدة{% endblock %}
+{% block content %}
+
+{# MARSOUD-BILL-SPLIT — one template, three modes. The header, totals,
+   submit buttons and the shared JS stay single-source; only the item
+   row and its JS branch on `kind`. Every row ships a hidden
+   item_line_type[] so the server-side parser is unchanged. #}
+
+<div class="flex items-center justify-between mb-4 flex-wrap gap-2">
+  <div>
+    <h2 class="font-bold text-navy-900 text-lg">{{ kind_icon }} فاتورة {{ kind_label }} جديدة</h2>
+    <p class="text-xs text-slate-500 mt-1">
+      {% if is_expense %}
+        بنود المصروفات بس — حسابات المصروفات (5xxx).
+      {% elif is_asset %}
+        بنود الأصول الثابتة بس — بيتعمل سجل أصل تلقائي لكل بند بعد الترحيل.
+      {% else %}
+        بضاعة داخلة المخزن — الحساب بيتحدد تلقائي (المخزون 1300).
+      {% endif %}
+    </p>
+  </div>
+  <a href="{{ url_for('vendor_bills.new') }}" class="btn-secondary text-sm">↔ تغيير النوع</a>
+</div>
+
+{% if prefill %}
+{# MARSOUD-RECURRING-PAY — banner + inline JSON payload the init
+   script below reads to prefill vendor / payment / items from the
+   source recurring bill. The user still submits the form manually;
+   nothing is written until they do. #}
+<div class="mb-4 rounded-lg bg-emerald-50 border border-emerald-200 p-3 text-sm text-emerald-900">
+  💰 <strong>فاتورة جديدة من قالب متكرر:</strong>
+  {{ prefill.recurring_label }} — البيانات منسوخة أوتوماتيك، عدّل اللي عايز
+  تعدله ثم اضغط <b>حفظ + تسجيل القيد</b>. الفاتورة المتكررة نفسها هتفضل زي ما هي.
+  {% if not prefill['items'] %}
+  <div class="mt-1 text-xs">القالب ده مفيهوش بنود من نوع «{{ kind_label }}» — ابدأ بند جديد بنفسك.</div>
+  {% endif %}
+</div>
+<script id="recurring-prefill" type="application/json">{{ prefill|tojson }}</script>
+{% endif %}
+
+<form method="POST" class="space-y-4">
+  <div class="card p-6">
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div>
+        <label class="block text-sm font-semibold text-slate-700 mb-2">المورد</label>
+        <select name="vendor_id" id="vendor_id" class="select"
+                onchange="onVendorChange()">
+          <option value="">— بدون (للنقدي والبنك) —</option>
+          {% for v in vendors %}<option value="{{ v.id }}" data-hid="{{ v.id | hid }}">{{ v.name }}</option>{% endfor %}
+        </select>
+        <p class="text-xs text-slate-500 mt-1" id="vendor-required-hint" style="display:none">إلزامي عند الدفع الآجل</p>
+      </div>
+      <div>
+        <label class="block text-sm font-semibold text-slate-700 mb-2">طريقة الدفع</label>
+        <select name="payment_method" id="payment_method" class="select" onchange="onPaymentMethodChange()">
+          <option value="CASH">نقدي — يخصم من الصندوق فوراً</option>
+          <option value="BANK">بنك — يخصم من الحساب البنكي فوراً</option>
+          <option value="CREDIT">آجل — يضاف للموردين الدائنين</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-sm font-semibold text-slate-700 mb-2">رقم فاتورة المورد</label>
+        <input type="text" name="supplier_invoice_number" class="input">
+      </div>
+    </div>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
+      <div>
+        <label class="block text-sm font-semibold text-slate-700 mb-2">تاريخ الفاتورة</label>
+        <input type="date" name="issue_date" id="issue_date" required class="input">
+      </div>
+      <div>
+        <label class="block text-sm font-semibold text-slate-700 mb-2">تاريخ الاستحقاق</label>
+        <input type="date" name="due_date" id="due_date" required class="input">
+      </div>
+      <div>
+        <label class="block text-sm font-semibold text-slate-700 mb-2">الضريبة %</label>
+        {# MARSOUD-CURRENCY-TAX-DEFAULTS (Batch 8 Ticket 4a,
+           2026-07-30) — pre-fill from the company's default VAT
+           rate so vendor bills match the invoice/POS behaviour
+           instead of always hardcoding 0. #}
+        <input type="number" name="tax_rate" id="tax_rate" step="0.01"
+               value="{{ g.active_company.vat_rate if g.active_company and g.active_company.vat_rate is not none else 0 }}"
+               class="input font-mono" oninput="calcTotals()">
+      </div>
+    </div>
+    <div class="mt-4">
+      <label class="block text-sm font-semibold text-slate-700 mb-2">ملاحظات</label>
+      <textarea name="notes" rows="2" class="textarea"></textarea>
+    </div>
+  </div>
+
+  <div class="card p-6">
+    <div class="flex items-center justify-between mb-3">
+      <h3 class="font-bold text-navy-900">بنود {{ kind_label }}</h3>
+      <button type="button" onclick="addItem()" class="btn-secondary text-sm">+ بند</button>
+    </div>
+    <table class="data-table">
+      <thead><tr>
+        <th style="width:{{ '40%' if is_inventory else '30%' }}">{{ 'الصنف والتفاصيل' if is_inventory else 'الوصف' }}</th>
+        {% if not is_inventory %}<th>الحساب</th>{% endif %}
+        {# MARSOUD-COST-CENTERS-02-EXPENSE-COVERAGE — CC classifier
+           only shown when the line hits an expense/asset account
+           (inventory lines capitalise into stock, not into any
+           expense bucket the CC report reads from). #}
+        {% if not is_inventory %}<th>مركز التكلفة</th>{% endif %}
+        <th>الكمية</th>
+        <th>السعر</th>
+        <th class="text-left">الإجمالي</th>
+        <th></th>
+      </tr></thead>
+      <tbody id="items-body"></tbody>
+      <tfoot>
+        <tr><td colspan="{{ foot_colspan }}" class="text-left font-semibold py-2">المجموع قبل الضريبة</td><td class="text-left font-mono" id="subtotal">0.00</td><td></td></tr>
+        <tr><td colspan="{{ foot_colspan }}" class="text-left font-semibold py-2">الضريبة</td><td class="text-left font-mono" id="tax">0.00</td><td></td></tr>
+        <tr class="border-t-2 border-navy-900"><td colspan="{{ foot_colspan }}" class="text-left font-bold py-3">الإجمالي</td><td class="text-left font-mono font-bold text-lg" id="total">0.00</td><td></td></tr>
+      </tfoot>
+    </table>
+  </div>
+
+  <div class="flex justify-end gap-2">
+    <a href="{{ url_for('vendor_bills.index') }}" class="btn-secondary">إلغاء</a>
+    <button type="submit" name="action" value="draft" class="btn-secondary">حفظ كعرض سعر</button>
+    <button type="submit" name="action" value="post" class="btn-primary">حفظ + تسجيل القيد</button>
+  </div>
+</form>
+
+<script>
+const LINE_TYPE = "{{ kind }}";
+// MARSOUD-COST-CENTERS-02-EXPENSE-COVERAGE — same shape journals/form.html
+// uses at line ~82. Seed once at render, template-string it into each new
+// row. Empty array means no active CCs configured → the dropdown will
+// show only the "— بدون —" option.
+const costCentersData = [
+  {% for cc in cost_centers or [] %}
+    {id:{{cc.id}},code:"{{cc.code|e}}",name:"{{(cc.name_ar or cc.name)|e}}"}
+    {%- if not loop.last %},{% endif %}
+  {% endfor %}
+];
+{% if not is_inventory %}
+let _accounts = null;
+async function loadAccounts() {
+  if (_accounts) return _accounts;
+  const res = await fetch(`/vendor-bills/api/accounts?line_type=${LINE_TYPE}`);
+  _accounts = await res.json();
+  return _accounts;
+}
+
+async function refreshAccountDropdown(tr) {
+  const accSel = tr.querySelector('select[name="item_account_id[]"]');
+  const accounts = await loadAccounts();
+  accSel.innerHTML = '<option value="">— اختر الحساب —</option>' +
+    accounts.map(a => `<option value="${a.id}">${a.code} — ${escapeHtml(a.name)}</option>`).join('');
+}
+{% endif %}
+
+{% if is_inventory %}
+// MARSOUD-50.3 — load variants + warehouses once for all rows.
+let _inventoryTargets = null;
+async function loadInventoryTargets() {
+  if (_inventoryTargets) return _inventoryTargets;
+  const res = await fetch('/vendor-bills/api/inventory-targets');
+  _inventoryTargets = await res.json();
+  return _inventoryTargets;
+}
+
+async function fillInventoryPickers(tr) {
+  const variantSel = tr.querySelector('select[name="item_variant_id[]"]');
+  const whSel = tr.querySelector('select[name="item_warehouse_id[]"]');
+  if (variantSel.options.length > 1) return;  // already populated
+  const data = await loadInventoryTargets();
+  // MARSOUD-UNIT-CONVERSION-01 — stash the units-per-variant map on
+  // the row's DOM node so onVariantPick can pull them without another
+  // API round-trip.
+  tr._unitsByVariant = {};
+  data.variants.forEach(v => { tr._unitsByVariant[v.id] = v.units || []; });
+  variantSel.innerHTML = '<option value="">— اختر الصنف —</option>'
+    + data.variants.map(v => `<option value="${v.id}" data-cost="${v.unit_cost}">${escapeHtml(v.label)}</option>`).join('');
+  variantSel.onchange = () => onVariantPick(tr);
+  whSel.innerHTML = data.warehouses.map(w =>
+    `<option value="${w.id}" ${w.is_default ? 'selected' : ''}>${escapeHtml(w.name)}${w.is_default?' (افتراضي)':''}</option>`
+  ).join('');
+}
+
+// MARSOUD-UNIT-CONVERSION-01 — populate the row's unit picker when
+// the user picks a variant. Hidden if the product has just the base
+// unit; when hidden we still ship the (only) unit_id so the backend
+// freezes base_quantity correctly.
+function onVariantPick(tr) {
+  const variantSel = tr.querySelector('select[name="item_variant_id[]"]');
+  const picker = tr.querySelector('.unit-picker');
+  if (!picker) return;
+  const units = (tr._unitsByVariant || {})[variantSel.value] || [];
+  if (units.length > 1) {
+    picker.innerHTML = units.map(u =>
+      `<option value="${u.id}"${u.is_base ? ' selected' : ''}>${escapeHtml(u.name)}</option>`
+    ).join('');
+    picker.style.display = '';
+  } else if (units.length === 1) {
+    picker.innerHTML = `<option value="${units[0].id}" selected>${escapeHtml(units[0].name)}</option>`;
+    picker.style.display = 'none';
+  } else {
+    picker.innerHTML = '<option value="">—</option>';
+    picker.style.display = 'none';
+  }
+}
+
+// MARSOUD-BILL-SPLIT — switching to "new product" swaps the existing-
+// variant picker for the create block. Only name + SKU are required;
+// the pack fields stay optional (marked data-req).
+function toggleNewProduct(tr, on) {
+  const existingSel = tr.querySelector('select[name="item_variant_id[]"]');
+  const newBlock = tr.querySelector('.new-product-block');
+  const unitPicker = tr.querySelector('.unit-picker');
+  newBlock.style.display = on ? 'block' : 'none';
+  existingSel.disabled = on;
+  existingSel.required = !on;
+  newBlock.querySelectorAll('input[data-req]').forEach(i => { i.required = on; });
+  // A brand-new product has no units yet, so the existing-product unit
+  // picker is meaningless here — the pack fields below define the unit.
+  if (unitPicker) {
+    unitPicker.style.display = 'none';
+    if (on) unitPicker.innerHTML = '<option value="">—</option>';
+  }
+  updatePackHint(tr);
+}
+
+// Live "10 كرتونة × 30 = 300 قطعة" hint so the user sees exactly what
+// will land in stock before saving.
+function updatePackHint(tr) {
+  const hint = tr.querySelector('.pack-hint');
+  if (!hint) return;
+  const chk = tr.querySelector('.new-product-toggle');
+  const pieces = parseFloat(tr.querySelector('input[name="item_new_pack_pieces[]"]').value || 0);
+  const qty = parseFloat(tr.querySelector('input[name="item_quantity[]"]').value || 0);
+  const nameEl = tr.querySelector('input[name="item_new_pack_name[]"]');
+  const packName = (nameEl && nameEl.value.trim()) || 'كرتونة';
+  if (!chk || !chk.checked || !(pieces > 0) || !(qty > 0)) {
+    hint.textContent = '';
+    return;
+  }
+  hint.textContent = `→ ${qty} ${packName} × ${pieces} = ${qty * pieces} قطعة هتدخل المخزن`;
+}
+{% endif %}
+
+function addItem() {
+  const tbody = document.getElementById('items-body');
+  const tr = document.createElement('tr');
+  tr.innerHTML = `
+    <td>
+      <input type="hidden" name="item_line_type[]" value="${LINE_TYPE}">
+      <input type="text" name="item_description[]" required class="input text-sm" placeholder="{% if is_expense %}مثلاً: إيجار المكتب{% elif is_asset %}مثلاً: لاب توب ديل{% else %}وصف البند{% endif %}">
+      {# MARSOUD-VENDOR-SUBCAT (Abdelhamid 2026-07-14) — per-vendor
+         sub-category picker. Populated from
+         /vendors/<id>/sub-categories.json whenever the header
+         vendor selector changes. #}
+      <div class="mt-2 sub-cat-block" style="display:none">
+        <label class="block text-xs text-slate-500 mb-1">
+          🏷 التصنيف الفرعي (اختياري)
+        </label>
+        <select name="item_sub_category_id[]"
+                class="select text-xs sub-cat-picker">
+          <option value="">— بدون تصنيف —</option>
+        </select>
+      </div>
+{% if is_asset %}
+      <div class="mt-2 flex gap-2">
+        <div>
+          <label class="block text-xs text-slate-500 mb-1">العمر الإنتاجي (سنوات)</label>
+          <input type="number" name="item_useful_life_years[]" min="1" required class="input text-xs font-mono" style="width:7rem">
+        </div>
+        <div>
+          <label class="block text-xs text-slate-500 mb-1">القيمة التخريدية</label>
+          <input type="number" name="item_salvage_value[]" step="0.01" value="0" class="input text-xs font-mono" style="width:7rem">
+        </div>
+      </div>
+{% endif %}
+{% if is_inventory %}
+      <div class="mt-2 space-y-2">
+        <div class="flex gap-2 items-end">
+          <div class="flex-1">
+            <label class="block text-xs text-slate-500 mb-1">الصنف</label>
+            <select name="item_variant_id[]" required class="select text-xs"><option value="">— اختر الصنف —</option></select>
+          </div>
+          <div style="width:9rem">
+            <label class="block text-xs text-slate-500 mb-1">المخزن</label>
+            <select name="item_warehouse_id[]" class="select text-xs"></select>
+          </div>
+        </div>
+        {% set _vb_feat = (g.active_company.features if g.active_company else {}) %}
+        {% if _vb_feat.get('expiry_lots') %}
+        <div class="flex gap-2 items-end bg-amber-50/70 p-2 rounded border border-amber-200">
+          <div class="flex-1">
+            <label class="block text-xs text-amber-900 mb-1">📅 رقم التشغيلة (Lot)</label>
+            <input type="text" name="item_lot_number[]" placeholder="LOT-01" class="input text-xs font-mono">
+          </div>
+          <div style="width:9.5rem">
+            <label class="block text-xs text-amber-900 mb-1">تاريخ الصلاحية</label>
+            <input type="date" name="item_expiry_date[]" class="input text-xs font-mono">
+          </div>
+        </div>
+        {% endif %}
+        {% if _vb_feat.get('serial_imei') %}
+        <div class="bg-indigo-50/70 p-2 rounded border border-indigo-200">
+          <label class="block text-xs text-indigo-900 mb-1">🔢 أرقام السيريال / IMEI (مفصولة بفاصلة أو سطر لكل جهاز)</label>
+          <input type="text" name="item_serial_numbers[]" placeholder="356789012345678, 356789012345679" class="input text-xs font-mono">
+        </div>
+        {% endif %}
+        <label class="flex items-center gap-2 text-xs text-emerald-700 cursor-pointer">
+          <input type="checkbox" class="new-product-toggle" onchange="toggleNewProduct(this.closest('tr'), this.checked)">
+          + منتج جديد (هيتعمل ويدخل المخزون من هذه الفاتورة)
+        </label>
+        <div class="new-product-block rounded-lg border-2 border-dashed border-emerald-200 bg-emerald-50/50 p-3 space-y-2" style="display:none">
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-xs text-slate-500 mb-1">اسم المنتج</label>
+              <input type="text" name="item_new_product_name[]" data-req placeholder="اسم المنتج" class="input text-xs">
+            </div>
+            <div>
+              <label class="block text-xs text-slate-500 mb-1">SKU</label>
+              <input type="text" name="item_new_product_sku[]" data-req placeholder="SKU" class="input text-xs font-mono">
+            </div>
+          </div>
+          {# MARSOUD-BILL-SPLIT — the pack fields that /products/new has
+             had all along (MARSOUD-PACK-PRICING) and this path was
+             missing, which is why "10 كراتين" used to add 10 pieces. #}
+          <div class="pt-1 border-t border-emerald-200">
+            <div class="text-xs font-bold text-emerald-800 mb-2">📦 الشراء بالعلبة (اختياري)</div>
+            <div class="grid grid-cols-3 gap-2">
+              <div>
+                <label class="block text-xs text-slate-500 mb-1">اسم العلبة</label>
+                <input type="text" name="item_new_pack_name[]" value="كرتونة" class="input text-xs" oninput="updatePackHint(this.closest('tr'))">
+              </div>
+              <div>
+                <label class="block text-xs text-slate-500 mb-1">عدد القطع في العلبة</label>
+                <input type="number" name="item_new_pack_pieces[]" step="1" min="1" placeholder="30" class="input text-xs font-mono" oninput="updatePackHint(this.closest('tr'))">
+              </div>
+              <div>
+                <label class="block text-xs text-slate-500 mb-1">سعر بيع العلبة (اختياري)</label>
+                <input type="number" name="item_new_pack_sale_price[]" step="0.01" min="0" class="input text-xs font-mono">
+              </div>
+            </div>
+            <p class="text-xs text-slate-500 mt-2">
+              سيب «عدد القطع» فاضي لو بتشتري بالقطعة. لو ملّيته، الكمية فوق تبقى بالعلبة
+              والنظام بيحولها قطع لوحده.
+            </p>
+            <p class="text-xs font-bold text-emerald-800 mt-1 pack-hint"></p>
+          </div>
+        </div>
+      </div>
+{% endif %}
+    </td>
+{% if not is_inventory %}
+    <td><select name="item_account_id[]" required class="select text-sm" style="min-width:14rem"><option value="">— اختر —</option></select></td>
+    {# MARSOUD-COST-CENTERS-02-EXPENSE-COVERAGE — one dropdown per
+       item, seeded from costCentersData. "— بدون —" is the default;
+       picking a CC classifies the expense-side JournalLine into that
+       bucket when the bill posts. #}
+    <td><select name="item_cost_center_id[]" class="select text-sm" style="min-width:11rem">
+      <option value="">— بدون —</option>
+      ${costCentersData.map(cc => `<option value="${cc.id}">${cc.code} — ${escapeHtml(cc.name)}</option>`).join('')}
+    </select></td>
+{% endif %}
+    <td>
+      <div class="flex gap-1 items-center">
+        <input type="number" name="item_quantity[]" step="0.001" value="1" required class="input text-sm font-mono" oninput="calcTotals(){% if is_inventory %}; updatePackHint(this.closest('tr')){% endif %}" style="width:4.5rem">
+{% if is_inventory %}
+        {# MARSOUD-UNIT-CONVERSION-01 — populated when a variant is picked and its product has >1 unit. #}
+        <select name="item_unit_id[]" class="select text-xs unit-picker" style="width:5.5rem;display:none">
+          <option value="">—</option>
+        </select>
+{% endif %}
+      </div>
+    </td>
+    <td><input type="number" name="item_unit_price[]" step="0.01" value="0" required class="input text-sm font-mono" oninput="calcTotals()" style="width:7rem"></td>
+    <td class="text-left font-mono line-total">0.00</td>
+    <td><button type="button" onclick="this.closest('tr').remove(); calcTotals()" class="text-red-500">×</button></td>
+  `;
+  tbody.appendChild(tr);
+{% if is_inventory %}
+  fillInventoryPickers(tr);
+{% else %}
+  refreshAccountDropdown(tr);
+{% endif %}
+  // MARSOUD-VENDOR-SUBCAT — paint the sub-category dropdown so the
+  // new row shows whatever the current vendor has.
+  _paintSubCategoryPicker(tr);
+}
+
+function calcTotals() {
+  let sub = 0;
+  document.querySelectorAll('#items-body tr').forEach(tr => {
+    const q = parseFloat(tr.querySelector('input[name="item_quantity[]"]').value || 0);
+    const p = parseFloat(tr.querySelector('input[name="item_unit_price[]"]').value || 0);
+    const lt = q * p;
+    tr.querySelector('.line-total').textContent = lt.toFixed(2);
+    sub += lt;
+  });
+  const tr = parseFloat(document.getElementById('tax_rate').value || 0);
+  const tax = sub * tr / 100;
+  document.getElementById('subtotal').textContent = sub.toFixed(2);
+  document.getElementById('tax').textContent = tax.toFixed(2);
+  document.getElementById('total').textContent = (sub + tax).toFixed(2);
+}
+
+// MARSOUD-VENDOR-SUBCAT (Abdelhamid 2026-07-14) — sub-category picker.
+let _subCatCache = [];   // list of {id,name} for the current vendor
+
+async function _fetchSubCategoriesForCurrentVendor() {
+  const vSel = document.getElementById('vendor_id');
+  const vid = vSel.value;
+  const vhid = vSel.options[vSel.selectedIndex]?.dataset?.hid || vid;
+  if (!vid) { _subCatCache = []; return; }
+  try {
+    const res = await fetch(`/vendors/${vhid}/sub-categories.json`);
+    _subCatCache = await res.json();
+  } catch (_) { _subCatCache = []; }
+}
+
+function _paintSubCategoryPicker(tr) {
+  const sel = tr.querySelector('select[name="item_sub_category_id[]"]');
+  if (!sel) return;
+  const wrap = tr.querySelector('.sub-cat-block');
+  const previous = sel.value;
+  sel.innerHTML =
+    '<option value="">— بدون تصنيف —</option>' +
+    _subCatCache
+      .map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`)
+      .join('');
+  if (previous && _subCatCache.some(c => String(c.id) === previous)) {
+    sel.value = previous;
+  }
+  if (wrap) wrap.style.display = _subCatCache.length > 0 ? 'block' : 'none';
+}
+
+async function onVendorChange() {
+  onPaymentMethodChange();
+  await _fetchSubCategoriesForCurrentVendor();
+  document.querySelectorAll('#items-body tr').forEach(_paintSubCategoryPicker);
+}
+
+function onPaymentMethodChange() {
+  const pm = document.getElementById('payment_method').value;
+  const hint = document.getElementById('vendor-required-hint');
+  const vendorSel = document.getElementById('vendor_id');
+  if (pm === 'CREDIT') {
+    hint.style.display = 'block';
+    vendorSel.required = true;
+  } else {
+    hint.style.display = 'none';
+    vendorSel.required = false;
+  }
+}
+
+function escapeHtml(s) { return (s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+// Init
+// MARSOUD-DUE-DATE-P86
+function dueKit(defaultOffset) {
+  var iss = document.getElementById('issue_date'), due = document.getElementById('due_date');
+  if (!iss || !due || due.getAttribute('data-due-kit')) return;
+  due.setAttribute('data-due-kit', '1');
+  function iso(d) { var m = d.getMonth() + 1, x = d.getDate(); return d.getFullYear() + '-' + (m < 10 ? '0' : '') + m + '-' + (x < 10 ? '0' : '') + x; }
+  function parse(s) { var p = (s || '').split('-'); return p.length === 3 ? new Date(+p[0], +p[1] - 1, +p[2]) : null; }
+  function add(s, n) { var d = parse(s) || new Date(); d.setDate(d.getDate() + n); return iso(d); }
+  function diff(a, b) { var x = parse(a), y = parse(b); return (x && y) ? Math.round((y - x) / 86400000) : null; }
+  var today = iso(new Date());
+  iss.value = today;
+  due.value = add(today, defaultOffset);
+  var offset = defaultOffset;
+  var box = document.createElement('div');
+  box.style.cssText = 'display:flex;gap:.35rem;flex-wrap:wrap;margin-top:.4rem;align-items:center';
+  var warn = document.createElement('div');
+  warn.style.cssText = 'font-size:.75rem;color:#b45309;margin-top:.3rem;display:none';
+  warn.textContent = 'تاريخ الاستحقاق قبل تاريخ الفاتورة';
+  var btns = [];
+  [[0, 'اليوم'], [7, '7 أيام'], [15, '15 يوم'], [30, '30 يوم'], [60, '60 يوم']].forEach(function (o) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.textContent = o[1]; b._o = o[0];
+    b.style.cssText = 'border:1px solid #E2E8F0;background:#fff;border-radius:999px;padding:.15rem .6rem;font-size:.75rem;cursor:pointer;color:#475569';
+    b.addEventListener('click', function () { offset = o[0]; due.value = add(iss.value || today, offset); paint(); });
+    btns.push(b); box.appendChild(b);
+  });
+  function paint() {
+    var d = diff(iss.value, due.value);
+    btns.forEach(function (b) {
+      var on = (d === b._o);
+      b.style.background = on ? '#047857' : '#fff';
+      b.style.color = on ? '#fff' : '#475569';
+      b.style.borderColor = on ? '#047857' : '#E2E8F0';
+    });
+    warn.style.display = (d !== null && d < 0) ? 'block' : 'none';
+  }
+  due.addEventListener('input', function () { var d = diff(iss.value, due.value); if (d !== null) offset = d; paint(); });
+  iss.addEventListener('input', function () { if (iss.value) due.value = add(iss.value, offset); paint(); });
+  due.parentNode.appendChild(box); due.parentNode.appendChild(warn);
+  paint();
+}
+dueKit(30);
+
+// MARSOUD-RECURRING-PAY — hydrate from a recurring-bill template when
+// the server rendered a `prefill` payload. Only the lines matching this
+// form's type are in it (the server filtered them).
+async function applyRecurringPrefill() {
+  const el = document.getElementById('recurring-prefill');
+  if (!el) { addItem(); return; }
+  let data = null;
+  try { data = JSON.parse(el.textContent || 'null'); }
+  catch(_) { addItem(); return; }
+  if (!data) { addItem(); return; }
+  if (data.vendor_id) document.getElementById('vendor_id').value = String(data.vendor_id);
+  if (data.payment_method) document.getElementById('payment_method').value = data.payment_method;
+  if (data.tax_rate !== undefined) document.getElementById('tax_rate').value = data.tax_rate;
+  const notesEl = document.querySelector('textarea[name="notes"]');
+  if (notesEl && data.notes) notesEl.value = data.notes;
+  onPaymentMethodChange();
+
+  const items = data.items || [];
+  if (!items.length) { addItem(); return; }
+  const tbody = document.getElementById('items-body');
+  for (const it of items) {
+    addItem();
+    const tr = tbody.lastElementChild;
+    tr.querySelector('input[name="item_description[]"]').value = it.description || '';
+{% if not is_inventory %}
+    await refreshAccountDropdown(tr);
+    if (it.account_id) {
+      tr.querySelector('select[name="item_account_id[]"]').value = String(it.account_id);
+    }
+    // MARSOUD-COST-CENTERS-02-EXPENSE-COVERAGE — the recurring source
+    // already carries cost_center_id (see _prefill_from_recurring at
+    // vendor_bills.py:647). Preselect it so a recurring monthly rent
+    // keeps its "Marketing" classification without user re-clicking.
+    if (it.cost_center_id) {
+      const ccSel = tr.querySelector('select[name="item_cost_center_id[]"]');
+      if (ccSel) ccSel.value = String(it.cost_center_id);
+    }
+{% else %}
+    await fillInventoryPickers(tr);
+    if (it.variant_id) {
+      const variantSel = tr.querySelector('select[name="item_variant_id[]"]');
+      variantSel.value = String(it.variant_id);
+      onVariantPick(tr);
+      if (it.unit_id) {
+        const picker = tr.querySelector('.unit-picker');
+        if (picker) picker.value = String(it.unit_id);
+      }
+    }
+    if (it.warehouse_id) {
+      tr.querySelector('select[name="item_warehouse_id[]"]').value = String(it.warehouse_id);
+    }
+{% endif %}
+    tr.querySelector('input[name="item_quantity[]"]').value = it.quantity || 1;
+    tr.querySelector('input[name="item_unit_price[]"]').value = it.unit_price || 0;
+  }
+  calcTotals();
+}
+applyRecurringPrefill().catch(err => {
+  console.error('prefill failed', err);
+  // Fallback: keep the default single-empty-row behavior so the user
+  // isn't stuck with a blank form.
+  if (!document.getElementById('items-body').children.length) addItem();
+}).finally(() => {
+  if (document.getElementById('vendor_id').value) {
+    onVendorChange();
+  }
+});
+onPaymentMethodChange();
+</script>
+{% endblock %}

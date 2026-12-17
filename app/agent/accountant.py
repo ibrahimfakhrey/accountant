@@ -1,77 +1,79 @@
-"""The accountant agent loop: Claude + tool use."""
-import json
-from flask import current_app
-from anthropic import Anthropic
-from app.agent.prompts import SYSTEM_PROMPT
+"""The accountant agent — thin wrapper over the shared
+`run_agent_turn` loop.
+
+MARSOUD-INSIGHTS-AGENT-01 (Batch 9 Ticket 6, 2026-08-01) — the
+loop moved to `app/agent/base.py` so the insights agent can
+reuse it without copy-pasting.
+
+MARSOUD-AGENT-DEEPSEEK-02 (2026-08-06) — the AnthropicProvider
+was hardcoded here. Provider is now resolved per-turn from
+PlatformSetting (via get_accountant_provider_and_model), so a
+super-admin can flip anthropic ↔ deepseek from the admin UI and
+the NEXT chat turn lands on the new provider — no restart, no
+deploy. Every accountant chat instantiates the provider once per
+turn, so mid-conversation flips still work.
+"""
+from app.agent.base import (
+    run_agent_turn, accountant_persona,
+    get_accountant_provider_and_model,
+)
+import os
 from app.agent.tools import TOOL_SCHEMAS, execute_tool
+from app.services.ai_providers import AnthropicProvider, DeepseekProvider
 
 
-def _client():
-    api_key = current_app.config.get("ANTHROPIC_API_KEY")
-    if not api_key:
-        raise RuntimeError("ANTHROPIC_API_KEY غير مضبوط في .env")
-    return Anthropic(api_key=api_key)
+def _provider_for(key):
+    """Instantiate the provider matching a PlatformSetting value.
+    DeepseekProvider raises RuntimeError inside __init__ when
+    DEEPSEEK_API_KEY is not set — the caller (chat route) surfaces
+    that as a specific Arabic flash message.
+    MARSOUD-AGENT-DEEPSEEK-KEY-SPLIT (2026-08-06) — the accountant
+    agent uses its own DeepSeek key (DEEPSEEK_API_KEY_ACCOUNTANT),
+    separate from the insights agent's DEEPSEEK_API_KEY, so usage
+    and billing can be tracked and capped independently.
 
-
-def run_agent(messages, company_id, user_id, company_context=None, max_iters=8):
-    """Run a conversation turn with the agent.
-
-    messages: list of {role, content} dicts (Anthropic format)
-    Returns: (final_text, updated_messages, tool_trace)
+    MARSOUD-SUPERADMIN-CONTROL-01 T7 (2026-08-08) — enforces the
+    global kill switch + walks the fallback chain when the
+    preferred provider's construction raises. Direct ai_providers
+    .resolve_provider() would lose the key-split (it calls
+    DeepseekProvider() with no api_key), so we walk the chain here
+    while still using the accountant-scoped DEEPSEEK key.
     """
-    client = _client()
-    model = current_app.config.get("ANTHROPIC_MODEL", "claude-sonnet-4-5")
+    from app.services.ai_providers import (
+        kill_switch_active, _fallback_chain,
+    )
+    if kill_switch_active():
+        raise RuntimeError(
+            "الذكاء الاصطناعي معطّل مؤقتاً من مركز التحكم "
+            "(/admin/ai-control).")
+    chain = _fallback_chain(key) or [(key or "anthropic")]
+    last_err = None
+    for name in chain:
+        try:
+            if name == "deepseek":
+                accountant_key = os.environ.get(
+                    "DEEPSEEK_API_KEY_ACCOUNTANT")
+                return DeepseekProvider(api_key=accountant_key)
+            return AnthropicProvider()
+        except RuntimeError as e:
+            last_err = e
+            continue
+    raise last_err or RuntimeError(
+        "لا يوجد مزود ذكاء اصطناعي متاح")
 
-    system = SYSTEM_PROMPT
-    if company_context:
-        system += f"\n\nسياق الشركة الحالية:\n{company_context}"
 
-    tool_trace = []
-    iterations = 0
-    final_text = ""
-
-    while iterations < max_iters:
-        iterations += 1
-        response = client.messages.create(
-            model=model,
-            max_tokens=4096,
-            system=system,
-            tools=TOOL_SCHEMAS,
-            messages=messages,
-        )
-
-        # Collect assistant content
-        assistant_content = []
-        tool_uses = []
-        for block in response.content:
-            if block.type == "text":
-                assistant_content.append({"type": "text", "text": block.text})
-                final_text += block.text
-            elif block.type == "tool_use":
-                assistant_content.append({
-                    "type": "tool_use",
-                    "id": block.id,
-                    "name": block.name,
-                    "input": block.input,
-                })
-                tool_uses.append(block)
-
-        messages.append({"role": "assistant", "content": assistant_content})
-
-        if response.stop_reason != "tool_use" or not tool_uses:
-            break
-
-        # Execute each tool and feed results back
-        tool_results = []
-        for tu in tool_uses:
-            result = execute_tool(tu.name, tu.input, company_id, user_id)
-            tool_trace.append({"tool": tu.name, "input": tu.input, "result": result})
-            tool_results.append({
-                "type": "tool_result",
-                "tool_use_id": tu.id,
-                "content": json.dumps(result, default=str, ensure_ascii=False),
-            })
-        messages.append({"role": "user", "content": tool_results})
-        final_text = ""  # reset; final text only from last assistant turn
-
-    return final_text, messages, tool_trace
+def run_agent(messages, company_id, user_id,
+              company_context=None, max_iters=8):
+    """Public entry point — kept API-identical to pre-Batch-9."""
+    provider_key, _ = get_accountant_provider_and_model()
+    return run_agent_turn(
+        messages=messages,
+        company_id=company_id,
+        user_id=user_id,
+        persona=accountant_persona(),
+        provider=_provider_for(provider_key),
+        tools=TOOL_SCHEMAS,
+        execute_tool_fn=execute_tool,
+        company_context=company_context,
+        max_iters=max_iters,
+    )

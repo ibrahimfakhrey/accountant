@@ -1,0 +1,929 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="ar">
+<head>
+<meta charset="utf-8"/>
+<title>مرصود | نظام سحابي لإدارة موارد الشركات بالذكاء الاصطناعي</title>
+<meta name="description" content="مرصود: نظام محاسبة وERP سحابي (SaaS) للشركات في مصر والخليج - قيود مزدوجة، فواتير، مخزون، رواتب، ونقاط بيع، مع محاسب ذكي AI يحلل بياناتك المالية أول بأول.">
+<link rel="canonical" href="https://marsoud.com/">
+<link rel="icon" type="image/png" href="/static/img/logo.png">
+<meta name="facebook-domain-verification" content="r4eftn3bqd0zop433kon3somucf2ss" />
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+<link rel="preload" as="font" type="font/woff2" href="/static/fonts/material-symbols/MaterialSymbolsOutlined.woff2" crossorigin>
+<link href="/static/css/icons.css" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+tailwind.config = {
+  theme: {
+    extend: {
+      fontFamily: { sans: ['IBM Plex Sans Arabic', 'system-ui', 'sans-serif'] },
+      colors: {
+        primary: '#00685f',
+        'corporate-teal-deep': '#0F3D39',
+        'emerald-core': '#059669',
+        'mint-accent': '#10B981',
+        'mint-surface': '#ECFDF5',
+        'amber-ai': '#F59E0B',
+        'amber-surface': '#FFFBEB',
+        'danger-red': '#EF4444',
+        background: '#f8fafc',
+        'on-surface': '#0b1c30',
+        'on-surface-variant': '#475569'
+      }
+    }
+  }
+};
+</script>
+<style>
+  html { scroll-behavior: smooth; }
+  body { font-family: 'IBM Plex Sans Arabic', system-ui, sans-serif; overflow-x: hidden; }
+  .hero-bg {
+    background:
+      radial-gradient(800px 420px at 85% 0%, rgba(16, 185, 129, 0.09), transparent 70%),
+      radial-gradient(640px 360px at 10% 15%, rgba(0, 104, 95, 0.08), transparent 70%),
+      linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+  }
+  .nav-link.active { color: #00685f; font-weight: 700; }
+</style>
+<meta property="og:title" content="مرصود - نظام إدارة موارد الشركات">
+<meta property="og:description" content="أتمتة ذكية، لإدارة مالية أسهل">
+<meta property="og:image" content="https://marsoud.com/static/og-image.png">
+<meta property="og:url" content="https://marsoud.com">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="مرصود - نظام إدارة موارد الشركات">
+<meta name="twitter:description" content="أتمتة ذكية، لإدارة مالية أسهل">
+<meta name="twitter:image" content="https://marsoud.com/static/og-image.png">
+<!-- MARSOUD-META-PIXEL-01 (Abdelhamid 2026-08-07) -->
+<script>
+!function(f,b,e,v,n,t,s)
+{if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+n.callMethod.apply(n,arguments):n.queue.push(arguments)};
+if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
+n.queue=[];t=b.createElement(e);t.async=!0;
+t.src=v;s=b.getElementsByTagName(e)[0];
+s.parentNode.insertBefore(t,s)}(window, document,'script',
+'https://connect.facebook.net/en_US/fbevents.js');
+fbq('init', '1356436859976572');
+fbq('track', 'PageView');
+</script>
+<noscript><img height="1" width="1" style="display:none"
+src="https://www.facebook.com/tr?id=1356436859976572&ev=PageView&noscript=1"
+/></noscript>
+</head>
+<body class="bg-background text-on-surface antialiased selection:bg-primary selection:text-white">
+
+<!-- NAVBAR -->
+<header class="fixed top-0 inset-x-0 z-50 bg-white/90 backdrop-blur-xl border-b border-slate-200/80">
+  <div class="h-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
+    <div class="flex items-center gap-8">
+      <a class="flex items-center gap-3 group" href="#">
+        <img alt="Marsoud Logo" class="h-10 w-auto object-contain group-hover:scale-105 transition-transform" src="/static/img/logo.png"/>
+        <div class="flex flex-col">
+          <span class="text-2xl font-bold text-corporate-teal-deep leading-none">مرصود</span>
+          <span class="text-[11px] text-slate-500 font-medium mt-0.5">نظام إدارة موارد الشركات</span>
+        </div>
+      </a>
+      <nav class="hidden lg:flex items-center gap-6 text-sm font-medium text-slate-600">
+        <a class="nav-link hover:text-primary transition-colors" href="#CORE_FEATURES">المميزات الأساسية</a>
+        <a class="nav-link hover:text-primary transition-colors flex items-center gap-1.5" href="#NEW_FEATURES">الجديد في مرصود<span class="bg-mint-accent text-white text-[10px] font-bold px-2 py-0.5 rounded-full">جديد</span></a>
+        <a class="nav-link hover:text-primary transition-colors inline-flex items-center gap-1.5 whitespace-nowrap" href="#AI">فريق الذكاء الاصطناعي<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold whitespace-nowrap">3 وكلاء</span></a>
+      </nav>
+    </div>
+
+    <div class="hidden sm:flex items-center gap-3">
+      <a class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-700 hover:text-primary hover:bg-slate-100 transition-colors" href="/login">تسجيل الدخول</a>
+      <a class="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-primary text-white text-sm font-bold hover:bg-corporate-teal-deep transition-all shadow-[0_4px_12px_rgba(0,104,95,0.25)]" rel="noopener" target="_blank" href="https://wa.me/201044203322?text=%D9%85%D8%B1%D8%AD%D8%A8%D9%8B%D8%A7%D8%8C%20%D8%A3%D9%86%D8%A7%20%D9%85%D9%87%D8%AA%D9%85%20%D8%A8%D8%A7%D9%84%D8%AA%D8%B3%D8%AC%D9%8A%D9%84%20%D9%81%D9%8A%20%D9%86%D8%B8%D8%A7%D9%85%20%D9%85%D8%B1%D8%B5%D9%88%D0%AF%D8%8C%20%D9%88%D8%A3%D8%B1%D8%BA%D8%A8%20%D9%81%D9%8A%20%D9%85%D8%B9%D8%B1%D9%81%D8%A9%20%D8%A7%D9%84%D8%AA%D9%81%D8%A7%D8%B5%D9%8A%D9%84%20%D9%88%D8%B7%D8%B1%D9%8A%D9%82%D8%A9%20%D8%A7%D9%84%D8%A7%D8%B4%D8%AA%D8%B1%D8%A7%D9%83.">ابدأ تجربتك المجانية</a>
+    </div>
+
+    <button type="button" id="mobileMenuBtn" aria-label="القائمة" aria-expanded="false"
+            class="lg:hidden inline-flex items-center justify-center w-10 h-10 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-100 transition">
+      <span class="material-symbols-outlined text-[24px]" id="mobileMenuIcon">menu</span>
+    </button>
+  </div>
+
+  <!-- Mobile Navigation Drawer -->
+  <div id="mobileMenuDrawer" class="hidden lg:hidden bg-white border-t border-slate-100 px-4 pt-3 pb-5 shadow-xl">
+    <nav class="flex flex-col divide-y divide-slate-100 text-sm font-semibold text-slate-700">
+      <a class="py-3 hover:text-primary" href="#CORE_FEATURES">المميزات الأساسية</a>
+      <a class="py-3 hover:text-primary flex items-center justify-between" href="#NEW_FEATURES"><span>الجديد في مرصود</span><span class="bg-mint-accent text-white text-[10px] font-bold px-2 py-0.5 rounded-full">جديد</span></a>
+      <a class="py-3 hover:text-primary flex items-center justify-between" href="#AI"><span>فريق الذكاء الاصطناعي</span><span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">3 وكلاء</span></a>
+    </nav>
+    <div class="grid grid-cols-2 gap-2.5 mt-4 pt-4 border-t border-slate-100">
+      <a class="text-center py-2.5 rounded-xl border border-slate-200 text-sm font-bold text-slate-700" href="/login">تسجيل الدخول</a>
+      <a class="text-center py-2.5 rounded-xl bg-primary text-white text-sm font-bold" rel="noopener" target="_blank" href="https://wa.me/201044203322">ابدأ مجانًا</a>
+    </div>
+  </div>
+</header>
+
+<main class="w-full pt-20">
+
+<!-- 1. HERO SECTION -->
+<section class="hero-bg pt-12 pb-16 sm:pt-16 sm:pb-24 border-b border-slate-200/70">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div class="flex flex-col items-center text-center max-w-4xl mx-auto mb-12">
+      <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-mint-surface text-emerald-core border border-emerald-200/80 mb-6 shadow-2xs">
+        <span class="material-symbols-outlined text-[18px]">verified</span>
+        <span class="text-xs sm:text-sm font-bold">نظام إدارة موارد متكامل للشركات في مصر والخليج</span>
+      </div>
+
+      <h1 class="text-3xl sm:text-5xl lg:text-[52px] font-bold text-corporate-teal-deep tracking-tight mb-5 leading-[1.2]">
+        نظام محاسبي حقيقي بقيد مزدوج...
+        <span class="block text-primary mt-1.5">ومحاسب ذكي بيكلمك ويفهمك بالعربي</span>
+      </h1>
+
+      <p class="text-base sm:text-lg text-slate-600 max-w-2xl leading-relaxed mb-8">
+        أدر كل فروعك، مخازنك، موظفيك، وفواتيرك من شاشة واحدة بكل ثقة وبدون تعقيد الحسابات التقليدية. أرقام مضبوطة بالملّي وامتثال كامل للفاتورة الإلكترونية.
+      </p>
+
+      <div class="flex flex-col sm:flex-row items-center justify-center gap-3.5 w-full sm:w-auto mb-5">
+        <a class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-xl bg-primary text-white font-bold text-base hover:bg-corporate-teal-deep transition-all shadow-[0_8px_24px_rgba(0,104,95,0.28)] hover:-translate-y-0.5" rel="noopener" target="_blank" href="https://wa.me/201044203322?text=%D9%85%D8%B1%D8%AD%D8%A8%D9%8B%D8%A7%D8%8C%20%D8%A3%D9%86%D8%A7%20%D9%85%D9%87%D8%AA%D9%85%20%D8%A8%D8%A7%D9%84%D8%AA%D8%B3%D8%AC%D9%8A%D9%84%20%D9%81%D9%8A%20%D9%86%D8%B8%D8%A7%D9%85%20%D9%85%D8%B1%D8%B5%D9%88%D8%AF%D8%8C%20%D9%88%D8%A3%D8%B1%D8%BA%D8%A8%20%D9%81%D9%8A%20%D9%85%D8%B9%D8%B1%D9%81%D8%A9%20%D8%A7%D9%84%D8%AA%D9%81%D8%A7%D8%B5%D9%8A%D9%84%20%D9%88%D8%B7%D8%B1%D9%8A%D9%82%D8%A9%20%D8%A7%D9%84%D8%A7%D8%B4%D8%AA%D8%B1%D8%A7%D9%83.">
+          <span>ابدأ تجربتك المجانية 14 يوم</span>
+          <span class="material-symbols-outlined text-[20px]">arrow_back</span>
+        </a>
+        <a class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl bg-white text-corporate-teal-deep font-bold text-base border border-slate-200 hover:border-primary/40 hover:bg-slate-50 transition-all shadow-2xs" href="https://wa.me/201044203322" rel="noopener" target="_blank">
+          <span class="material-symbols-outlined text-[20px] text-emerald-core">play_circle</span>
+          <span>احجز عرض توضيحي مباشر (Demo)</span>
+        </a>
+      </div>
+      <p class="text-xs sm:text-sm text-slate-500">بدون بطاقة ائتمان • تدريب مجاني لفريقك • تعدد شركات وعملات</p>
+    </div>
+
+    <!-- Trust Badges & Metrics Bar -->
+    <div class="max-w-5xl mx-auto grid grid-cols-2 md:grid-cols-4 gap-4 py-5 px-6 rounded-2xl bg-white border border-slate-200/80 shadow-sm mb-12">
+      <div class="flex items-center gap-3 justify-center md:justify-start">
+        <div class="w-10 h-10 rounded-xl bg-mint-surface text-emerald-core flex items-center justify-center shrink-0">
+          <span class="material-symbols-outlined text-[22px]">domain</span>
+        </div>
+        <div>
+          <p class="text-sm sm:text-base font-bold text-slate-900">+500 شركة</p>
+          <p class="text-xs text-slate-500">في مصر والخليج</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-3 justify-center md:justify-start">
+        <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center shrink-0">
+          <span class="material-symbols-outlined text-[22px]">receipt_long</span>
+        </div>
+        <div>
+          <p class="text-sm sm:text-base font-bold text-slate-900">100% متوافق</p>
+          <p class="text-xs text-slate-500">مع الفاتورة الإلكترونية</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-3 justify-center md:justify-start">
+        <div class="w-10 h-10 rounded-xl bg-mint-surface text-emerald-core flex items-center justify-center shrink-0">
+          <span class="material-symbols-outlined text-[22px]">bolt</span>
+        </div>
+        <div>
+          <p class="text-sm sm:text-base font-bold text-slate-900">99.9% جاهزية</p>
+          <p class="text-xs text-slate-500">سيرفرات سحابية آمنة</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-3 justify-center md:justify-start">
+        <div class="w-10 h-10 rounded-xl bg-amber-surface text-amber-ai flex items-center justify-center shrink-0">
+          <span class="material-symbols-outlined text-[22px]">support_agent</span>
+        </div>
+        <div>
+          <p class="text-sm sm:text-base font-bold text-slate-900">دعم فني لحظي</p>
+          <p class="text-xs text-slate-500">فريق محاسبي وتقني متخصص</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Financial Visual Interface Mockup -->
+    <div class="relative w-full max-w-5xl mx-auto rounded-2xl bg-white p-4 sm:p-6 border border-slate-200/90 shadow-[0_25px_60px_-15px_rgba(15,23,42,0.12)] overflow-hidden">
+      <div class="flex items-center justify-between pb-3 mb-4 bg-slate-50 px-4 py-2.5 rounded-xl border border-slate-100">
+        <div class="flex items-center gap-2.5">
+          <div class="flex items-center gap-1.5">
+            <span class="w-3 h-3 rounded-full bg-danger-red inline-block"></span>
+            <span class="w-3 h-3 rounded-full bg-amber-ai inline-block"></span>
+            <span class="w-3 h-3 rounded-full bg-mint-accent inline-block"></span>
+          </div>
+          <span class="text-xs sm:text-sm text-slate-600 font-semibold">مرصود المحاسبي — دفتر اليومية وقوائم الدخل الحية</span>
+        </div>
+        <span class="px-2.5 py-1 rounded-lg bg-mint-surface text-emerald-core text-xs font-bold flex items-center gap-1">
+          <span class="material-symbols-outlined text-[14px]">lock</span> متصل مشفر SSL
+        </span>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-5">
+        <div class="p-4 rounded-xl bg-slate-50 border border-slate-100">
+          <span class="text-xs text-slate-500 block mb-1">صافي الأرباح التشغيلية (هذا الشهر)</span>
+          <div class="flex items-baseline justify-between">
+            <span class="text-xl font-bold text-corporate-teal-deep">342,850 ج.م</span>
+            <span class="text-xs text-emerald-core font-bold flex items-center"><span class="material-symbols-outlined text-[15px]">trending_up</span> +18.4%</span>
+          </div>
+        </div>
+        <div class="p-4 rounded-xl bg-slate-50 border border-slate-100">
+          <span class="text-xs text-slate-500 block mb-1">رصيد الخزائن والبنوك المتاح</span>
+          <div class="flex items-baseline justify-between">
+            <span class="text-xl font-bold text-primary">1,215,400 ج.م</span>
+            <span class="text-xs text-slate-500">5 حسابات نشطة</span>
+          </div>
+        </div>
+        <div class="p-4 rounded-xl bg-slate-50 border border-slate-100">
+          <span class="text-xs text-slate-500 block mb-1">مستحقات عملاء قيد التحصيل</span>
+          <div class="flex items-baseline justify-between">
+            <span class="text-xl font-bold text-amber-700">186,200 ج.م</span>
+            <span class="text-xs text-emerald-core font-bold">92% في موعدها</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto rounded-xl border border-slate-200/80 mb-4">
+        <table class="w-full text-right text-xs sm:text-sm">
+          <thead class="bg-slate-50 text-slate-500 border-b border-slate-200/80">
+            <tr>
+              <th class="p-3 font-semibold">رقم القيد</th>
+              <th class="p-3 font-semibold">البيان والعملية</th>
+              <th class="p-3 font-semibold">الحساب المدين</th>
+              <th class="p-3 font-semibold">الحساب الدائن</th>
+              <th class="p-3 font-semibold">المبلغ (ج.م)</th>
+              <th class="p-3 font-semibold">الحالة</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            <tr class="hover:bg-slate-50/80">
+              <td class="p-3 font-bold text-primary">#JV-8942</td>
+              <td class="p-3 font-medium text-slate-800">إثبات مبيعات نقطة بيع — فرع المعادي</td>
+              <td class="p-3 text-slate-600">خزينة فرع المعادي (10101)</td>
+              <td class="p-3 text-slate-600">إيراد مبيعات تجزئة (40101)</td>
+              <td class="p-3 font-bold text-slate-900">24,500.00</td>
+              <td class="p-3"><span class="px-2.5 py-0.5 rounded-full bg-mint-surface text-emerald-core text-xs font-bold">مرحل ومطابق</span></td>
+            </tr>
+            <tr class="hover:bg-slate-50/80">
+              <td class="p-3 font-bold text-primary">#JV-8943</td>
+              <td class="p-3 font-medium text-slate-800">استلام بضاعة مخزن وتوريد خامات</td>
+              <td class="p-3 text-slate-600">مخزون خامات رئيسي (10301)</td>
+              <td class="p-3 text-slate-600">حساب المورد / الأهرام للتوزيع (20102)</td>
+              <td class="p-3 font-bold text-slate-900">68,000.00</td>
+              <td class="p-3"><span class="px-2.5 py-0.5 rounded-full bg-mint-surface text-emerald-core text-xs font-bold">مرحل ومطابق</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="p-4 rounded-xl bg-gradient-to-r from-amber-surface via-white to-mint-surface border border-emerald-200/70 flex flex-col md:flex-row items-start md:items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-amber-ai text-white flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-[22px]">smart_toy</span>
+          </div>
+          <div>
+            <span class="text-[11px] text-amber-800 font-bold block">أمر مباشر للمحاسب الذكي</span>
+            <p class="text-sm font-bold text-slate-900">"مرصود، طلعلي أرباح فرع المعادي الشهر ده واعمل تسوية للمورد"</p>
+          </div>
+        </div>
+        <span class="px-3 py-1.5 rounded-lg bg-emerald-core text-white text-xs font-bold flex items-center gap-1.5 shrink-0">
+          <span class="material-symbols-outlined text-[16px]">check_circle</span> تم استخراج الأرباح (+42,000 ج.م) ومسودة تسوية
+        </span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 2. CORE FEATURES SECTION (4x2 Balanced Grid) -->
+<section class="w-full py-20 bg-white" id="CORE_FEATURES">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div class="text-center max-w-3xl mx-auto mb-14">
+      <span class="text-xs sm:text-sm font-bold text-primary">الأساس المتين لشركتك</span>
+      <h2 class="text-2xl sm:text-4xl font-bold text-corporate-teal-deep mt-2 mb-3">
+        المميزات الأساسية — كل أساسيات البيزنس في مكان واحد
+      </h2>
+      <p class="text-base text-slate-600 leading-relaxed">
+        الأدوات اللي بتبني عليها شغلك اليومي من غير ما تحتاج برامج منفصلة أو تشتت فريقك بين ملفات إكسيل ضايعة.
+      </p>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+      <div class="p-6 rounded-2xl bg-slate-50/70 border border-slate-200/80 hover:bg-white hover:shadow-lg hover:-translate-y-1 transition-all flex flex-col justify-between">
+        <div>
+          <div class="w-12 h-12 rounded-xl bg-blue-50 text-primary flex items-center justify-center mb-4">
+            <span class="material-symbols-outlined text-[26px]">account_balance_wallet</span>
+          </div>
+          <h3 class="text-lg font-bold text-slate-900 mb-2">المحاسبة والقيود المزدوجة</h3>
+          <p class="text-sm text-slate-600 leading-relaxed mb-4">شجرة حسابات مرنة، قيود يومية تلقائية بقيد مزدوج دقيق يضمن سلامة أرقامك وقوائمك المالية.</p>
+        </div>
+        <span class="text-xs font-bold text-primary flex items-center gap-1">ميزان مراجعة وقوائم لحظية <span class="material-symbols-outlined text-[15px]">arrow_back</span></span>
+      </div>
+
+      <div class="p-6 rounded-2xl bg-slate-50/70 border border-slate-200/80 hover:bg-white hover:shadow-lg hover:-translate-y-1 transition-all flex flex-col justify-between">
+        <div>
+          <div class="w-12 h-12 rounded-xl bg-mint-surface text-emerald-core flex items-center justify-center mb-4">
+            <span class="material-symbols-outlined text-[26px]">point_of_sale</span>
+          </div>
+          <h3 class="text-lg font-bold text-slate-900 mb-2">المخزون ونقطة البيع (POS)</h3>
+          <p class="text-sm text-slate-600 leading-relaxed mb-4">بيع سريع بالباركود، مع متابعة فورية لحركة الأصناف والكميات وتكلفة المخزون لحظيًا.</p>
+        </div>
+        <span class="text-xs font-bold text-emerald-core flex items-center gap-1">تنبيه بنواقص المخزن <span class="material-symbols-outlined text-[15px]">arrow_back</span></span>
+      </div>
+
+      <div class="p-6 rounded-2xl bg-slate-50/70 border border-slate-200/80 hover:bg-white hover:shadow-lg hover:-translate-y-1 transition-all flex flex-col justify-between">
+        <div>
+          <div class="w-12 h-12 rounded-xl bg-teal-50 text-corporate-teal-deep flex items-center justify-center mb-4">
+            <span class="material-symbols-outlined text-[26px]">shopping_cart_checkout</span>
+          </div>
+          <h3 class="text-lg font-bold text-slate-900 mb-2">مشتريات وفواتير موردين</h3>
+          <p class="text-sm text-slate-600 leading-relaxed mb-4">سجل فواتير المشتريات، تابع مدفوعاتك ومستحقات الموردين ومواعيد السداد بدقة.</p>
+        </div>
+        <span class="text-xs font-bold text-corporate-teal-deep flex items-center gap-1">مطابقة فواتير الشراء <span class="material-symbols-outlined text-[15px]">arrow_back</span></span>
+      </div>
+
+      <div class="p-6 rounded-2xl bg-slate-50/70 border border-slate-200/80 hover:bg-white hover:shadow-lg hover:-translate-y-1 transition-all flex flex-col justify-between">
+        <div>
+          <div class="w-12 h-12 rounded-xl bg-amber-surface text-amber-700 flex items-center justify-center mb-4">
+            <span class="material-symbols-outlined text-[26px]">groups</span>
+          </div>
+          <h3 class="text-lg font-bold text-slate-900 mb-2">إدارة علاقات العملاء (CRM)</h3>
+          <p class="text-sm text-slate-600 leading-relaxed mb-4">سجل بيانات عملائك وتاريخ تعاملاتهم، وتابع مراحل الصفقات والفرص البيعية حتى الإغلاق.</p>
+        </div>
+        <span class="text-xs font-bold text-amber-700 flex items-center gap-1">سجل اتصالات ومتابعة عروض <span class="material-symbols-outlined text-[15px]">arrow_back</span></span>
+      </div>
+
+      <div class="p-6 rounded-2xl bg-slate-50/70 border border-slate-200/80 hover:bg-white hover:shadow-lg hover:-translate-y-1 transition-all flex flex-col justify-between">
+        <div>
+          <div class="w-12 h-12 rounded-xl bg-indigo-50 text-indigo-700 flex items-center justify-center mb-4">
+            <span class="material-symbols-outlined text-[26px]">calendar_month</span>
+          </div>
+          <h3 class="text-lg font-bold text-slate-900 mb-2">مهام ومشاريع وتقويم</h3>
+          <p class="text-sm text-slate-600 leading-relaxed mb-4">وزع الشغل على فريقك، حدد مواعيد التسليم، وتابع المهام اليومية في تقويم واضح.</p>
+        </div>
+        <span class="text-xs font-bold text-indigo-700 flex items-center gap-1">لوحات كانبان ومتابعة الإنجاز <span class="material-symbols-outlined text-[15px]">arrow_back</span></span>
+      </div>
+
+      <div class="p-6 rounded-2xl bg-slate-50/70 border border-slate-200/80 hover:bg-white hover:shadow-lg hover:-translate-y-1 transition-all flex flex-col justify-between">
+        <div>
+          <div class="w-12 h-12 rounded-xl bg-mint-surface text-emerald-core flex items-center justify-center mb-4">
+            <span class="material-symbols-outlined text-[26px]">badge</span>
+          </div>
+          <h3 class="text-lg font-bold text-slate-900 mb-2">رواتب وموارد بشرية</h3>
+          <p class="text-sm text-slate-600 leading-relaxed mb-4">احسب المرتبات والخصومات والمكافآت تلقائيًا وتابع أداء الموظفين اليومي بدقة.</p>
+        </div>
+        <span class="text-xs font-bold text-emerald-core flex items-center gap-1">مسيرات رواتب تفصيلية <span class="material-symbols-outlined text-[15px]">arrow_back</span></span>
+      </div>
+
+      <div class="p-6 rounded-2xl bg-slate-50/70 border border-slate-200/80 hover:bg-white hover:shadow-lg hover:-translate-y-1 transition-all flex flex-col justify-between">
+        <div>
+          <div class="w-12 h-12 rounded-xl bg-teal-50 text-corporate-teal-deep flex items-center justify-center mb-4">
+            <span class="material-symbols-outlined text-[26px]">precision_manufacturing</span>
+          </div>
+          <h3 class="text-lg font-bold text-slate-900 mb-2">التصنيع وقوائم المكونات</h3>
+          <p class="text-sm text-slate-600 leading-relaxed mb-4">حدد تكلفة المواد الخام (BOM) وتابع أوامر التشغيل والهالك لتسعير منتجاتك بأعلى ربحية.</p>
+        </div>
+        <span class="text-xs font-bold text-corporate-teal-deep flex items-center gap-1">للورش والمصانع <span class="material-symbols-outlined text-[15px]">arrow_back</span></span>
+      </div>
+
+      <div class="p-6 rounded-2xl bg-slate-50/70 border border-slate-200/80 hover:bg-white hover:shadow-lg hover:-translate-y-1 transition-all flex flex-col justify-between">
+        <div>
+          <div class="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-core flex items-center justify-center mb-4">
+            <span class="material-symbols-outlined text-[26px]">account_balance</span>
+          </div>
+          <h3 class="text-lg font-bold text-slate-900 mb-2">الخزينة والبنوك والعهد</h3>
+          <p class="text-sm text-slate-600 leading-relaxed mb-4">راقب السيولة في كل خزنة وحساب بنكي وعهد الموظفين مع كشف حساب مفصل لكل طرف.</p>
+        </div>
+        <span class="text-xs font-bold text-emerald-core flex items-center gap-1">رقابة لحظية على النقدية <span class="material-symbols-outlined text-[15px]">arrow_back</span></span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 3. WHAT'S NEW BANNER + DETAILED GROUPS -->
+<section class="w-full py-16 bg-corporate-teal-deep text-white" id="NEW_FEATURES">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div class="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-8">
+      <div class="max-w-2xl">
+        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-mint-accent text-white mb-3 text-xs font-bold">
+          <span class="material-symbols-outlined text-[16px]">rocket_launch</span>
+          <span>تحديثات النظام الحية</span>
+        </div>
+        <h2 class="text-2xl sm:text-4xl font-bold text-white mb-2">مرصود بيتطور دايمًا</h2>
+        <p class="text-base text-slate-200 leading-relaxed">تطويرات ضخمة وشغالة فعليًا في النظام دلوقتي، عشان تكبّر بيزنسك بأمان، سرعة، وتحكم كامل.</p>
+      </div>
+      <div class="flex flex-wrap gap-2.5 max-w-lg">
+        <span class="px-3.5 py-2 rounded-xl bg-white/10 text-emerald-200 text-xs sm:text-sm font-medium flex items-center gap-1.5"><span class="material-symbols-outlined text-[18px]">store</span> فروع متعددة ومراكز تكلفة</span>
+        <span class="px-3.5 py-2 rounded-xl bg-white/10 text-emerald-200 text-xs sm:text-sm font-medium flex items-center gap-1.5"><span class="material-symbols-outlined text-[18px]">loyalty</span> نقاط ولاء وتقسيط تلقائي</span>
+        <span class="px-3.5 py-2 rounded-xl bg-white/10 text-emerald-200 text-xs sm:text-sm font-medium flex items-center gap-1.5"><span class="material-symbols-outlined text-[18px]">warehouse</span> أذون استلام وجرد دوري</span>
+        <span class="px-3.5 py-2 rounded-xl bg-white/10 text-emerald-200 text-xs sm:text-sm font-medium flex items-center gap-1.5"><span class="material-symbols-outlined text-[18px]">account_balance</span> خزينة وبنوك متطورة</span>
+        <span class="px-3.5 py-2 rounded-xl bg-white/10 text-emerald-200 text-xs sm:text-sm font-medium flex items-center gap-1.5"><span class="material-symbols-outlined text-[18px]">folder_shared</span> ملف موظف شامل ومستندات</span>
+        <span class="px-3.5 py-2 rounded-xl bg-white/10 text-emerald-200 text-xs sm:text-sm font-medium flex items-center gap-1.5"><span class="material-symbols-outlined text-[18px]">smartphone</span> تطبيق موبايل iOS وAndroid</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="w-full py-20 bg-slate-50 border-b border-slate-200/70">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div class="text-center max-w-3xl mx-auto mb-14">
+      <span class="text-xs sm:text-sm font-bold text-emerald-core">قفزة تشغيلية حقيقية</span>
+      <h2 class="text-2xl sm:text-4xl font-bold text-corporate-teal-deep mt-2 mb-3">تحديثات ومميزات جديدة ترفع كفاءة عملياتك</h2>
+      <p class="text-base text-slate-600 leading-relaxed">استكشف المجموعات الجديدة المصممة خصيصًا للشركات التي تتوسع في فروعها ومبيعاتها وحجم فريقها.</p>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div class="p-7 rounded-2xl bg-white border border-slate-200/80 shadow-2xs">
+        <div class="flex items-center gap-3 mb-5">
+          <div class="w-11 h-11 rounded-xl bg-blue-50 text-primary flex items-center justify-center"><span class="material-symbols-outlined text-[24px]">apartment</span></div>
+          <div>
+            <span class="px-2 py-0.5 rounded-full bg-mint-accent text-white text-[10px] font-bold">جديد ومفعل</span>
+            <h3 class="text-xl font-bold text-corporate-teal-deep mt-0.5">فروع وشركات متعددة</h3>
+          </div>
+        </div>
+        <div class="space-y-3">
+          <div class="p-4 rounded-xl bg-slate-50 flex items-start gap-3">
+            <span class="material-symbols-outlined text-primary text-[20px] mt-0.5">add_business</span>
+            <div>
+              <h4 class="text-sm font-bold text-slate-900">افتح فرع أو شركة تانية من نفس الحساب</h4>
+              <p class="text-xs sm:text-sm text-slate-600 mt-1">تحكم في أكتر من نشاط تجاري أو فرع من لوحة تحكم واحدة، بصلاحيات محددة لكل مدير فرع وتقارير مجمعة للمالك.</p>
+            </div>
+          </div>
+          <div class="p-4 rounded-xl bg-slate-50 flex items-start gap-3">
+            <span class="material-symbols-outlined text-primary text-[20px] mt-0.5">pie_chart</span>
+            <div>
+              <h4 class="text-sm font-bold text-slate-900">مراكز التكلفة والمشروعات</h4>
+              <p class="text-xs sm:text-sm text-slate-600 mt-1">اعرف كل فرع أو قسم رابح كام وصارف كام بدقة، عشان توقف الهدر وتدعم الفرع الناجح.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="p-7 rounded-2xl bg-white border border-slate-200/80 shadow-2xs">
+        <div class="flex items-center gap-3 mb-5">
+          <div class="w-11 h-11 rounded-xl bg-amber-surface text-amber-ai flex items-center justify-center"><span class="material-symbols-outlined text-[24px]">card_giftcard</span></div>
+          <div>
+            <span class="px-2 py-0.5 rounded-full bg-mint-accent text-white text-[10px] font-bold">جديد ومفعل</span>
+            <h3 class="text-xl font-bold text-corporate-teal-deep mt-0.5">ولاء العملاء والمبيعات المتقدمة</h3>
+          </div>
+        </div>
+        <div class="space-y-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="p-3.5 rounded-xl bg-slate-50">
+              <h4 class="text-sm font-bold text-slate-900 flex items-center gap-1.5"><span class="material-symbols-outlined text-[18px] text-amber-ai">stars</span> نقط ولاء للعملاء</h4>
+              <p class="text-xs text-slate-600 mt-1">نظام مكافآت ونقاط تتخصم تلقائيًا عند الدفع.</p>
+            </div>
+            <div class="p-3.5 rounded-xl bg-slate-50">
+              <h4 class="text-sm font-bold text-slate-900 flex items-center gap-1.5"><span class="material-symbols-outlined text-[18px] text-amber-ai">sell</span> كوبونات وخصومات</h4>
+              <p class="text-xs text-slate-600 mt-1">أكواد خصم بنسبة أو مبلغ ثابت لفترات محددة.</p>
+            </div>
+          </div>
+          <div class="p-4 rounded-xl bg-slate-50 flex items-start gap-3">
+            <span class="material-symbols-outlined text-amber-ai text-[20px] mt-0.5">price_check</span>
+            <div>
+              <h4 class="text-sm font-bold text-slate-900">عربون وإيداع + بيع بالتقسيط وعمولات البياعين</h4>
+              <p class="text-xs sm:text-sm text-slate-600 mt-1">جدول الأقساط بتنبيهات تحصيل، واحسب عمولة كل مندوب تلقائيًا عند تحصيل الفاتورة.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="p-7 rounded-2xl bg-white border border-slate-200/80 shadow-2xs">
+        <div class="flex items-center gap-3 mb-5">
+          <div class="w-11 h-11 rounded-xl bg-mint-surface text-emerald-core flex items-center justify-center"><span class="material-symbols-outlined text-[24px]">inventory_2</span></div>
+          <div>
+            <span class="px-2 py-0.5 rounded-full bg-mint-accent text-white text-[10px] font-bold">جديد ومفعل</span>
+            <h3 class="text-xl font-bold text-corporate-teal-deep mt-0.5">المخزون وسلسلة التوريد</h3>
+          </div>
+        </div>
+        <div class="space-y-3">
+          <div class="p-4 rounded-xl bg-slate-50 flex items-start gap-3">
+            <span class="material-symbols-outlined text-emerald-core text-[20px] mt-0.5">inventory</span>
+            <div>
+              <h4 class="text-sm font-bold text-slate-900">أوامر شراء وأذون استلام منفصلة</h4>
+              <p class="text-xs sm:text-sm text-slate-600 mt-1">اطلب البضاعة بأمر شراء، استلمها بإذن فحص، ثم سجل فاتورة المورد بعدها.</p>
+            </div>
+          </div>
+          <div class="p-4 rounded-xl bg-slate-50 flex items-start gap-3">
+            <span class="material-symbols-outlined text-emerald-core text-[20px] mt-0.5">swap_horiz</span>
+            <div>
+              <h4 class="text-sm font-bold text-slate-900">تحويل مخزون بين الفروع + جرد دوري بالباركود</h4>
+              <p class="text-xs sm:text-sm text-slate-600 mt-1">انقل البضاعة بين فروعك بأذون موثقة، ونفذ جرد دوري يظهر العجز أو الزيادة فورًا.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="p-7 rounded-2xl bg-white border border-slate-200/80 shadow-2xs">
+        <div class="flex items-center gap-3 mb-5">
+          <div class="w-11 h-11 rounded-xl bg-teal-50 text-corporate-teal-deep flex items-center justify-center"><span class="material-symbols-outlined text-[24px]">manage_accounts</span></div>
+          <div>
+            <span class="px-2 py-0.5 rounded-full bg-mint-accent text-white text-[10px] font-bold">جديد ومفعل</span>
+            <h3 class="text-xl font-bold text-corporate-teal-deep mt-0.5">الموارد البشرية المتطورة</h3>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="p-3.5 rounded-xl bg-slate-50">
+            <h4 class="text-sm font-bold text-slate-900 flex items-center gap-1.5"><span class="material-symbols-outlined text-[18px] text-primary">folder_open</span> ملف موظف كامل</h4>
+            <p class="text-xs text-slate-600 mt-1">أرشفة العقود والشهادات والمستندات بأمان.</p>
+          </div>
+          <div class="p-3.5 rounded-xl bg-slate-50">
+            <h4 class="text-sm font-bold text-slate-900 flex items-center gap-1.5"><span class="material-symbols-outlined text-[18px] text-primary">gavel</span> قرارات إدارية موثقة</h4>
+            <p class="text-xs text-slate-600 mt-1">ترقيات وجزاءات بتأثير مالي تلقائي على الراتب.</p>
+          </div>
+          <div class="p-3.5 rounded-xl bg-slate-50">
+            <h4 class="text-sm font-bold text-slate-900 flex items-center gap-1.5"><span class="material-symbols-outlined text-[18px] text-primary">alarm_on</span> حضور وإجازات</h4>
+            <p class="text-xs text-slate-600 mt-1">أرصدة الإجازات والحضور بموافقات مباشرة.</p>
+          </div>
+          <div class="p-3.5 rounded-xl bg-slate-50">
+            <h4 class="text-sm font-bold text-slate-900 flex items-center gap-1.5"><span class="material-symbols-outlined text-[18px] text-primary">query_stats</span> تقييم أداء شهري</h4>
+            <p class="text-xs text-slate-600 mt-1">تقارير تقييم مبنية على مؤشرات أداء بالأرقام.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 4. AI TEAM SHOWCASE -->
+<section class="w-full py-20 bg-white relative overflow-hidden" id="AI">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div class="text-center max-w-3xl mx-auto mb-14">
+      <div class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-amber-surface text-amber-800 border border-amber-200/80 mb-3 text-xs font-bold">
+        <span class="material-symbols-outlined text-[18px]">auto_awesome</span>
+        <span>فريق ذكاء اصطناعي متكامل داخل شركتك</span>
+      </div>
+      <h2 class="text-2xl sm:text-4xl font-bold text-corporate-teal-deep mb-3">ثلاثة خبراء يعملون معك لحظة بلحظة</h2>
+      <p class="text-base text-slate-600 leading-relaxed">بدلاً من أداة عامة واحدة، يمنحك مرصود ثلاثة وكلاء متخصصين لكلٍّ منهم شخصيته ودوره الواضح: خبير ينفّذ قيودك بدقة، ومحلل يقرأ السوق وأرقامك، ومرشد يبني معك شركتك خطوة بخطوة.</p>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <!-- Card 1: Fahim Effendi -->
+      <div class="p-6 rounded-2xl bg-slate-50/80 border border-slate-200/80 hover:border-emerald-300 hover:shadow-lg transition-all flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between mb-4">
+            <div class="flex items-center gap-3">
+              <div class="w-12 h-12 rounded-2xl bg-mint-surface text-emerald-core flex items-center justify-center font-extrabold text-xl shadow-sm">🧾</div>
+              <div>
+                <h3 class="text-lg font-extrabold text-corporate-teal-deep">فهيم أفندي</h3>
+                <span class="text-xs text-emerald-core font-bold">دقة الدفاتر والقيود بالقرش والمليم</span>
+              </div>
+            </div>
+            <span class="px-2.5 py-1 rounded-full bg-mint-surface text-emerald-core text-[11px] font-bold">تنفيذ معتمد</span>
+          </div>
+          <p class="text-sm text-slate-600 leading-relaxed mb-4">تحدّث معه بالعربية كأنك تخاطب محاسبك المخضرم؛ يجهّز القيود المزدوجة والفواتير وتسويات الموردين ويراجعها معك قبل اعتماد أي حركة.</p>
+
+          <div class="p-3.5 rounded-xl bg-white border border-slate-200/80 flex flex-col gap-2.5">
+            <div class="p-2.5 rounded-xl rounded-tr-none bg-slate-100 text-slate-800 text-xs leading-relaxed">
+              "سجّل فاتورة بيع لشركة النور بمبلغ 15,000 ج.م شاملة الضريبة واخصم عربون 5,000 ج.م"
+            </div>
+            <div class="p-3 rounded-xl rounded-tl-none bg-primary text-white text-xs leading-relaxed">
+              <p class="font-bold mb-1">تم تجهيز مسودة القيد والفاتورة:</p>
+              <ul class="opacity-95 space-y-0.5 mb-2 list-disc list-inside">
+                <li>إجمالي الفاتورة: 15,000 ج.م (شامل الضريبة)</li>
+                <li>تسوية العربون: 5,000 ج.م · المتبقي: 10,000 ج.م</li>
+              </ul>
+              <span class="inline-block px-2.5 py-0.5 rounded bg-white text-corporate-teal-deep text-[11px] font-bold">✓ بانتظار اعتمادك للترحيل</span>
+            </div>
+          </div>
+        </div>
+        <div class="mt-4 pt-3 border-t border-slate-200/70 flex items-center justify-between text-xs text-slate-500">
+          <span>مراجعة كاملة قبل الترحيل</span>
+          <span class="font-bold text-emerald-core">دقة محاسبية 100%</span>
+        </div>
+      </div>
+
+      <!-- Card 2: Abdelghafour El-Boraie -->
+      <div class="p-6 rounded-2xl bg-slate-50/80 border border-slate-200/80 hover:border-amber-300 hover:shadow-lg transition-all flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between mb-4">
+            <div class="flex items-center gap-3">
+              <div class="w-12 h-12 rounded-2xl bg-amber-surface text-amber-ai flex items-center justify-center font-extrabold text-xl shadow-sm">🧐</div>
+              <div>
+                <h3 class="text-lg font-extrabold text-corporate-teal-deep">عبدالغفور البرعي</h3>
+                <span class="text-xs text-amber-700 font-bold">عين التاجر الخبير على الأرقام والسوق</span>
+              </div>
+            </div>
+            <span class="px-2.5 py-1 rounded-full bg-amber-surface text-amber-800 text-[11px] font-bold">رؤى وقرارات</span>
+          </div>
+          <p class="text-sm text-slate-600 leading-relaxed mb-4">يقرأ بياناتك الفعلية من الدفاتر، يقارن الفترات، يكشف الأصناف الأعلى ربحية والمصروفات غير المعتادة، ويقدّم لك خلاصة عملية لاتخاذ القرار.</p>
+
+          <div class="grid grid-cols-2 gap-2 mb-3">
+            <div class="p-2.5 rounded-xl bg-white border border-slate-200/70 text-center">
+              <span class="text-xs font-bold text-slate-900 block">تحليل الربحية</span>
+              <span class="text-[11px] text-slate-500">حسب الصنف والفرع</span>
+            </div>
+            <div class="p-2.5 rounded-xl bg-white border border-slate-200/70 text-center">
+              <span class="text-xs font-bold text-slate-900 block">كشف الانحرافات</span>
+              <span class="text-[11px] text-slate-500">مقارنة الفترات فوراً</span>
+            </div>
+          </div>
+
+          <div class="p-3 rounded-xl bg-amber-surface border border-amber-200/80 flex items-start gap-2.5">
+            <span class="material-symbols-outlined text-[20px] text-amber-ai shrink-0 mt-0.5">lightbulb</span>
+            <p class="text-xs text-slate-800 leading-relaxed">"مبيعات فرع التجمع ارتفعت <strong>22%</strong> هذا الشهر مع تحسن هامش الربح الصافي إلى <strong>35%</strong> — نوصي بزيادة مخزون الأصناف الأسرع دوراناً."</p>
+          </div>
+        </div>
+        <div class="mt-4 pt-3 border-t border-slate-200/70 flex items-center justify-between text-xs text-slate-500">
+          <span>تقارير فورية بدون معادلات معقدة</span>
+          <span class="font-bold text-amber-700">قراءة 100% آمنة</span>
+        </div>
+      </div>
+
+      <!-- Card 3: Ibn Al-Sharika -->
+      <div class="p-6 rounded-2xl bg-slate-50/80 border border-slate-200/80 hover:border-teal-300 hover:shadow-lg transition-all flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between mb-4">
+            <div class="flex items-center gap-3">
+              <div class="w-12 h-12 rounded-2xl bg-teal-50 text-teal-700 flex items-center justify-center font-extrabold text-xl shadow-sm">🧭</div>
+              <div>
+                <h3 class="text-lg font-extrabold text-corporate-teal-deep">ابن الشركة</h3>
+                <span class="text-xs text-teal-700 font-bold">دليلك الذكي لتأسيس وإدارة شركتك</span>
+              </div>
+            </div>
+            <span class="px-2.5 py-1 rounded-full bg-teal-50 text-teal-800 text-[11px] font-bold">مرافق دائم</span>
+          </div>
+          <p class="text-sm text-slate-600 leading-relaxed mb-4">يفهم كل شاشة وإعداد داخل مرصود، يفحص وضع شركتك الحالي ويخبرك بالخطوات الناقصة، ويوجهك مباشرة إلى الشاشة المناسبة بنقرة واحدة.</p>
+
+          <div class="p-3.5 rounded-xl bg-white border border-slate-200/80 flex flex-col gap-2">
+            <div class="flex items-center justify-between text-xs font-bold text-slate-800 pb-2 border-b border-slate-100">
+              <span>خطة تأسيس شركتك الجاهزة</span>
+              <span class="text-teal-700">محدّثة لحظياً</span>
+            </div>
+            <div class="flex items-center gap-2 text-xs text-slate-700">
+              <span class="w-5 h-5 rounded-full bg-teal-100 text-teal-800 flex items-center justify-center font-bold text-[11px]">1</span>
+              <span>إعداد دليل الحسابات والضريبة</span>
+            </div>
+            <div class="flex items-center gap-2 text-xs text-slate-700">
+              <span class="w-5 h-5 rounded-full bg-teal-100 text-teal-800 flex items-center justify-center font-bold text-[11px]">2</span>
+              <span>إضافة الأصناف والأرصدة الافتتاحية</span>
+            </div>
+            <div class="flex items-center gap-2 text-xs text-slate-700">
+              <span class="w-5 h-5 rounded-full bg-teal-100 text-teal-800 flex items-center justify-center font-bold text-[11px]">3</span>
+              <span>إطلاق المبيعات ونقاط البيع بثقة</span>
+            </div>
+          </div>
+        </div>
+        <div class="mt-4 pt-3 border-t border-slate-200/70 flex items-center justify-between text-xs text-slate-500">
+          <span>متاح في كل صفحات النظام</span>
+          <span class="font-bold text-teal-700">توجيه فوري خطوة بخطوة</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Continuity & CTA Strip -->
+    <div class="mt-8 p-5 sm:p-6 rounded-2xl bg-gradient-to-l from-corporate-teal-deep to-primary text-white flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-md">
+      <div class="flex items-start sm:items-center gap-3.5">
+        <div class="w-11 h-11 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+          <span class="material-symbols-outlined text-[24px]">forum</span>
+        </div>
+        <div>
+          <h4 class="text-base font-bold">محادثات متواصلة وأرشيف كامل لكل وكيل</h4>
+          <p class="text-xs sm:text-sm text-white/85 mt-0.5">تنقّل بحرية بين صفحات النظام أثناء تجهيز الردود، وارجع إلى سجل محادثاتك وتقاريرك المؤرشفة في أي وقت.</p>
+        </div>
+      </div>
+      <a href="/register" class="shrink-0 px-5 py-2.5 rounded-xl bg-white text-corporate-teal-deep hover:bg-slate-100 font-bold text-sm transition shadow-sm">جرّب فريق مرصود مجاناً ←</a>
+    </div>
+  </div>
+</section>
+
+<!-- 6. PRICING SECTION (Synced with PLAN_SEED) -->
+<section class="w-full py-20 bg-white" id="PRICING">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div class="text-center max-w-3xl mx-auto mb-10">
+      <span class="text-xs sm:text-sm font-bold text-primary">اختر باقتك</span>
+      <h2 class="text-2xl sm:text-4xl font-bold text-corporate-teal-deep mt-2 mb-3">أسعار واضحة، بدون مفاجآت</h2>
+      <p class="text-base text-slate-600">3 باقات مصممة لتنمو مع شركتك. كل الباقات تشمل 14 يوم تجربة مجانية ودعم فني.</p>
+    </div>
+
+    <div class="flex justify-center mb-12">
+      <div class="inline-flex bg-slate-100 p-1.5 rounded-full border border-slate-200" id="billingToggle">
+        <button type="button" data-cycle="monthly" class="px-6 py-2 rounded-full text-sm font-bold bg-primary text-white shadow-xs transition">شهري</button>
+        <button type="button" data-cycle="yearly" class="px-6 py-2 rounded-full text-sm font-bold text-slate-600 hover:text-slate-900 transition flex items-center gap-1.5">
+          <span>سنوي</span>
+          <span class="bg-amber-ai text-white text-[10px] font-bold px-2 py-0.5 rounded-full">وفّر شهرين</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-7 max-w-6xl mx-auto items-stretch">
+      <!-- Starter -->
+      <div class="p-7 rounded-2xl bg-white border border-slate-200 shadow-sm flex flex-col justify-between">
+        <div>
+          <h3 class="text-xl font-bold text-slate-900 text-center">Starter</h3>
+          <p class="text-xs text-slate-500 text-center mt-1 mb-5">للفرق الصغيرة والبداية</p>
+          <div class="text-center mb-5">
+            <span class="text-4xl font-bold text-slate-900 plan-amt" data-monthly="799" data-yearly="7,990">799</span>
+            <span class="text-sm font-semibold text-slate-500">جنيه</span>
+            <span class="block text-xs text-slate-500 mt-1 plan-period">شهريًا</span>
+          </div>
+          <div class="grid grid-cols-3 gap-2 bg-slate-50 border border-slate-200/70 rounded-xl p-3 text-center mb-6">
+            <div><span class="font-bold text-slate-900 block text-sm">3</span><span class="text-[11px] text-slate-500">مستخدم</span></div>
+            <div class="border-x border-slate-200"><span class="font-bold text-slate-900 block text-sm">2 GB</span><span class="text-[11px] text-slate-500">تخزين</span></div>
+            <div><span class="font-bold text-slate-900 block text-sm">300K</span><span class="text-[11px] text-slate-500">توكنز AI</span></div>
+          </div>
+          <ul class="space-y-2.5 text-sm text-slate-700 mb-7">
+            <li class="flex items-center gap-2"><span class="text-emerald-core font-bold">✓</span> المحاسبة والقيود والتقارير المالية</li>
+            <li class="flex items-center gap-2"><span class="text-emerald-core font-bold">✓</span> المبيعات والفواتير والمرتجعات</li>
+            <li class="flex items-center gap-2"><span class="text-emerald-core font-bold">✓</span> المخزون والمخازن ونقطة البيع (POS)</li>
+            <li class="flex items-center gap-2"><span class="text-emerald-core font-bold">✓</span> المشتريات والموردين</li>
+            <li class="flex items-center gap-2"><span class="text-emerald-core font-bold">✓</span> المحاسب والمرشد الذكي (فهيم أفندي وابن الشركة)</li>
+          </ul>
+        </div>
+        <a href="https://wa.me/201044203322" target="_blank" rel="noopener" class="block text-center py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-sm transition">ابدأ مجانًا</a>
+      </div>
+
+      <!-- Growth -->
+      <div class="p-7 rounded-2xl bg-white border-2 border-primary shadow-xl flex flex-col justify-between relative">
+        <span class="absolute -top-3.5 left-1/2 -translate-x-1/2 bg-primary text-white text-xs font-bold px-4 py-1 rounded-full shadow-sm">⭐ الأكثر شيوعًا</span>
+        <div>
+          <h3 class="text-xl font-bold text-slate-900 text-center">Growth</h3>
+          <p class="text-xs text-slate-500 text-center mt-1 mb-5">للشركات المتوسطة النامية</p>
+          <div class="text-center mb-5">
+            <span class="text-4xl font-bold text-corporate-teal-deep plan-amt" data-monthly="1,499" data-yearly="14,990">1,499</span>
+            <span class="text-sm font-semibold text-slate-500">جنيه</span>
+            <span class="block text-xs text-slate-500 mt-1 plan-period">شهريًا</span>
+          </div>
+          <div class="grid grid-cols-3 gap-2 bg-mint-surface/60 border border-emerald-200/70 rounded-xl p-3 text-center mb-6">
+            <div><span class="font-bold text-slate-900 block text-sm">7</span><span class="text-[11px] text-slate-600">مستخدم</span></div>
+            <div class="border-x border-emerald-200/70"><span class="font-bold text-slate-900 block text-sm">10 GB</span><span class="text-[11px] text-slate-600">تخزين</span></div>
+            <div><span class="font-bold text-slate-900 block text-sm">600K</span><span class="text-[11px] text-slate-600">توكنز AI</span></div>
+          </div>
+          <ul class="space-y-2.5 text-sm text-slate-700 mb-7">
+            <li class="flex items-center gap-2"><span class="text-emerald-core font-bold">✓</span> كل مميزات Starter</li>
+            <li class="flex items-center gap-2"><span class="text-emerald-core font-bold">✓</span> إدارة العملاء المحتملين والحملات (CRM)</li>
+            <li class="flex items-center gap-2"><span class="text-emerald-core font-bold">✓</span> إدارة المهام والمشاريع والتقويم</li>
+            <li class="flex items-center gap-2"><span class="text-emerald-core font-bold">✓</span> تعدد العملات والأصول الثابتة</li>
+            <li class="flex items-center gap-2"><span class="text-emerald-core font-bold">✓</span> نقاط الولاء والكوبونات والتقسيط</li>
+          </ul>
+        </div>
+        <a href="https://wa.me/201044203322" target="_blank" rel="noopener" class="block text-center py-3 rounded-xl bg-primary hover:bg-corporate-teal-deep text-white font-bold text-sm transition shadow-md">ابدأ مجانًا</a>
+      </div>
+
+      <!-- Pro -->
+      <div class="p-7 rounded-2xl bg-white border border-slate-200 shadow-sm flex flex-col justify-between">
+        <div>
+          <h3 class="text-xl font-bold text-slate-900 text-center">Pro</h3>
+          <p class="text-xs text-slate-500 text-center mt-1 mb-5">للشركات الكبيرة والمصانع</p>
+          <div class="text-center mb-5">
+            <span class="text-4xl font-bold text-slate-900 plan-amt" data-monthly="2,799" data-yearly="27,990">2,799</span>
+            <span class="text-sm font-semibold text-slate-500">جنيه</span>
+            <span class="block text-xs text-slate-500 mt-1 plan-period">شهريًا</span>
+          </div>
+          <div class="grid grid-cols-3 gap-2 bg-slate-50 border border-slate-200/70 rounded-xl p-3 text-center mb-6">
+            <div><span class="font-bold text-slate-900 block text-sm">15</span><span class="text-[11px] text-slate-500">مستخدم</span></div>
+            <div class="border-x border-slate-200"><span class="font-bold text-slate-900 block text-sm">50 GB</span><span class="text-[11px] text-slate-500">تخزين</span></div>
+            <div><span class="font-bold text-slate-900 block text-sm">1M</span><span class="text-[11px] text-slate-500">توكنز AI</span></div>
+          </div>
+          <ul class="space-y-2.5 text-sm text-slate-700 mb-7">
+            <li class="flex items-center gap-2"><span class="text-emerald-core font-bold">✓</span> كل مميزات Growth</li>
+            <li class="flex items-center gap-2"><span class="text-emerald-core font-bold">✓</span> الموارد البشرية والرواتب والحضور</li>
+            <li class="flex items-center gap-2"><span class="text-emerald-core font-bold">✓</span> بوابة الموظف والعهد النقدية والعينية</li>
+            <li class="flex items-center gap-2"><span class="text-emerald-core font-bold">✓</span> تقييم الأداء الدوري وتقارير الموظفين</li>
+            <li class="flex items-center gap-2"><span class="text-emerald-core font-bold">✓</span> التصنيع (BOM + أوامر إنتاج وتكلفة)</li>
+            <li class="flex items-center gap-2"><span class="text-emerald-core font-bold">✓</span> المحلل الذكي المتكامل (عبدالغفور البرعي)</li>
+          </ul>
+        </div>
+        <a href="https://wa.me/201044203322" target="_blank" rel="noopener" class="block text-center py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-sm transition">ابدأ مجانًا</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 7. FINAL CTA -->
+<section class="w-full py-16 bg-slate-50">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div class="rounded-3xl bg-corporate-teal-deep p-8 sm:p-14 text-white text-center shadow-xl">
+      <div class="inline-flex items-center p-2.5 rounded-2xl bg-white shadow-md mb-6">
+        <img alt="Marsoud Logo" class="h-10 w-auto object-contain" src="/static/img/logo.png"/>
+      </div>
+      <h2 class="text-2xl sm:text-4xl font-bold max-w-3xl mx-auto mb-4 leading-tight">جاهز تنقل إدارة شركتك لمستوى تاني مع مرصود؟</h2>
+      <p class="text-base text-slate-200 max-w-2xl mx-auto mb-8 leading-relaxed">ابدأ تجربتك المجانية 14 يوم بدون بطاقة ائتمان، أو تواصل مع فريق مستشارينا لتهيئة النظام حسب طبيعة نشاطك.</p>
+      <div class="flex flex-col sm:flex-row items-center justify-center gap-4 mb-10">
+        <a class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-xl bg-primary text-white font-bold hover:bg-emerald-core transition-all shadow-lg" rel="noopener" target="_blank" href="https://wa.me/201044203322">
+          <span>جرب مرصود مجانًا الآن (14 يوم)</span>
+          <span class="material-symbols-outlined text-[20px]">arrow_back</span>
+        </a>
+        <a class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-xl bg-mint-accent text-white font-bold hover:bg-emerald-core transition-all shadow-lg" href="https://wa.me/201044203322" rel="noopener" target="_blank">
+          <span class="material-symbols-outlined text-[20px]">chat</span>
+          <span>تحدث مع الدعم الفني عبر واتساب</span>
+        </a>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 max-w-3xl mx-auto text-sm text-emerald-100">
+        <div class="flex items-center gap-2 justify-center"><span class="material-symbols-outlined text-mint-accent text-[20px]">check_circle</span> دعم فني مباشر وسريع</div>
+        <div class="flex items-center gap-2 justify-center"><span class="material-symbols-outlined text-mint-accent text-[20px]">check_circle</span> تدريب كامل ومجاني لفريقك</div>
+        <div class="flex items-center gap-2 justify-center"><span class="material-symbols-outlined text-mint-accent text-[20px]">check_circle</span> نقل بياناتك السابقة بسهولة</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<!-- FOOTER (Clean, zero dead links, official legal routes + Manasety credit) -->
+<footer class="w-full bg-white border-t border-slate-200 pt-14 pb-10">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10 pb-12 border-b border-slate-100">
+      <div class="lg:col-span-1">
+        <a href="#" class="inline-flex items-center gap-2.5 mb-3">
+          <img src="/static/img/logo.png" alt="Marsoud" class="h-9 w-auto object-contain"/>
+          <span class="text-xl font-bold text-corporate-teal-deep">مرصود</span>
+        </a>
+        <p class="text-sm text-slate-600 leading-relaxed">مرصود — نظام إدارة موارد ومحاسبة سحابي ذكي للشركات والمصانع في مصر والخليج.</p>
+      </div>
+
+      <div>
+        <h4 class="text-sm font-bold text-slate-900 mb-3">المنتج</h4>
+        <ul class="space-y-2 text-sm text-slate-600">
+          <li><a class="hover:text-primary transition" href="#CORE_FEATURES">المميزات الأساسية</a></li>
+          <li><a class="hover:text-primary transition" href="#NEW_FEATURES">تحديثات النظام</a></li>
+          <li><a class="hover:text-primary transition" href="#AI">فريق الذكاء الاصطناعي</a></li>
+          <li><a class="hover:text-primary transition" href="#PRICING">باقات الاشتراك</a></li>
+        </ul>
+      </div>
+
+      <div>
+        <h4 class="text-sm font-bold text-slate-900 mb-3">تواصل ودعم</h4>
+        <ul class="space-y-2 text-sm text-slate-600">
+          <li><a class="hover:text-primary transition" href="/login">تسجيل الدخول</a></li>
+          <li><a class="hover:text-primary transition" href="https://wa.me/201044203322" target="_blank" rel="noopener">واتساب مصر</a></li>
+          <li><a class="hover:text-primary transition" href="https://wa.me/966561197859" target="_blank" rel="noopener">واتساب السعودية</a></li>
+          <li><a class="hover:text-primary transition" href="https://manasety.ai/contact-page.html" target="_blank" rel="noopener">فريق المبيعات</a></li>
+        </ul>
+      </div>
+
+      <div>
+        <h4 class="text-sm font-bold text-slate-900 mb-3">قانوني</h4>
+        <ul class="space-y-2 text-sm text-slate-600">
+          <li><a class="hover:text-primary transition" href="/privacy">سياسة الخصوصية</a></li>
+          <li><a class="hover:text-primary transition" href="/terms">الشروط والأحكام</a></li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="pt-7 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs sm:text-sm text-slate-500">
+      <p>© 2026 مرصود — جميع الحقوق محفوظة. تطوير <a href="https://manasety.ai/?utm_source=marsoud&amp;utm_medium=footer&amp;utm_campaign=powered_by" target="_blank" rel="noopener noreferrer" class="font-bold hover:underline" style="color:#047857">منصتي</a></p>
+      <span class="inline-flex items-center gap-1.5 text-emerald-core font-medium"><span class="material-symbols-outlined text-[16px]">verified</span>متوافق مع هيئة الضرائب والفوترة الإلكترونية</span>
+    </div>
+  </div>
+</footer>
+
+<script>
+(function() {
+  // Mobile drawer toggle
+  const menuBtn = document.getElementById('mobileMenuBtn');
+  const drawer = document.getElementById('mobileMenuDrawer');
+  const menuIcon = document.getElementById('mobileMenuIcon');
+  if (menuBtn && drawer) {
+    menuBtn.addEventListener('click', function(e) {
+      e.stopPropagation();
+      const open = !drawer.classList.contains('hidden');
+      drawer.classList.toggle('hidden', open);
+      menuBtn.setAttribute('aria-expanded', open ? 'false' : 'true');
+      if (menuIcon) menuIcon.textContent = open ? 'menu' : 'close';
+    });
+    drawer.querySelectorAll('a').forEach(function(a) {
+      a.addEventListener('click', function() {
+        drawer.classList.add('hidden');
+        menuBtn.setAttribute('aria-expanded', 'false');
+        if (menuIcon) menuIcon.textContent = 'menu';
+      });
+    });
+    document.addEventListener('click', function(e) {
+      if (!e.target.closest('header')) {
+        drawer.classList.add('hidden');
+        menuBtn.setAttribute('aria-expanded', 'false');
+        if (menuIcon) menuIcon.textContent = 'menu';
+      }
+    });
+  }
+
+  // Monthly / Yearly billing toggle
+  const toggle = document.getElementById('billingToggle');
+  if (toggle) {
+    const btns = toggle.querySelectorAll('button[data-cycle]');
+    const amts = document.querySelectorAll('.plan-amt');
+    const periods = document.querySelectorAll('.plan-period');
+    btns.forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        const cycle = btn.getAttribute('data-cycle');
+        btns.forEach(function(b) {
+          const active = b === btn;
+          b.classList.toggle('bg-primary', active);
+          b.classList.toggle('text-white', active);
+          b.classList.toggle('shadow-xs', active);
+          b.classList.toggle('text-slate-600', !active);
+        });
+        amts.forEach(function(el) {
+          el.textContent = el.getAttribute(cycle === 'yearly' ? 'data-yearly' : 'data-monthly');
+        });
+        periods.forEach(function(el) {
+          el.textContent = cycle === 'yearly' ? 'سنويًا (وفّر شهرين)' : 'شهريًا';
+        });
+      });
+    });
+  }
+
+  // WhatsApp click analytics (GA + Meta Pixel)
+  document.querySelectorAll('a[href*="wa.me"]').forEach(function(el) {
+    el.addEventListener('click', function() {
+      if (typeof gtag === 'function') {
+        gtag('event', 'click_whatsapp', { event_category: 'Contact' });
+      }
+      if (typeof fbq === 'function') {
+        fbq('track', 'Contact', {
+          content_category: 'whatsapp',
+          content_name: (el.textContent || '').trim()
+        });
+      }
+    });
+  });
+})();
+</script>
+</body>
+</html>

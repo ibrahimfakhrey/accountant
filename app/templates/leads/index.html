@@ -1,61 +1,478 @@
 {% extends "base.html" %}
+{% import '_macros.html' as ui %}
 {% block page_title %}العملاء المحتملون{% endblock %}
 {% block content %}
-<div class="flex items-center justify-between mb-4">
-  <div>
-    <h2 class="font-bold text-navy-900">العملاء المحتملون (Pipeline)</h2>
-    <p class="text-xs text-slate-500">من أول تواصل حتى تحويلهم لمشروع.</p>
-  </div>
-  <a href="{{ url_for('leads.new') }}" class="btn-primary text-sm">+ عميل محتمل جديد</a>
+{# MARSOUD-CRM-HUB-P96 — اختصارات لباقي صفحات الـ CRM بعد ما السايد بار اتقلّل #}
+<style>
+  .ch-chips{display:flex;flex-wrap:wrap;gap:.4rem;margin:0 0 .7rem;}
+  .ch-chip{display:inline-flex;align-items:center;gap:.3rem;font-size:12px;font-weight:500;line-height:1.2;padding:5px 11px;border:1px solid #e2e8f0;border-radius:999px;background:#fff;color:#475569;text-decoration:none;}
+  .ch-chip:hover{background:#f8fafc;border-color:#10b981;color:#047857;}
+</style>
+<div class="ch-chips" data-ch-chips>
+  {% for ep, label, icon in [('leads.settings_hub', 'مركز علاقات العملاء', '🤝'), ('crm.campaigns_index', 'الحملات', '📣'), ('crm.contacts_index', 'جهات الاتصال', '👥'), ('crm.analytics', 'التحليلات', '📈'), ('leads.no_response_index', 'لا يوجد استجابة', '📂')] %}
+  {% if can_access_endpoint(ep) %}<a class="ch-chip" href="{{ url_for(ep) }}">{{ icon }} {{ label }}</a>{% endif %}
+  {% endfor %}
 </div>
+{# MARSOUD-TKT-P0-05-MACROS (2026-08-28) — page_header with subtitle.
+   Rich actions: MARSOUD-CRM-EXPANSION §1 view-toggle + two exports +
+   MARSOUD-LEAD-EXPORT-BY-CAMPAIGN campaign export + create gate — all
+   preserved verbatim inside the captured actions block. #}
+{% set _xf = {'q': q, 'status': status_filter, 'rep': rep_filter, 'campaign': campaign_filter, 'from': date_from, 'to': date_to, 'system': request.args.getlist('system'), 'industry': request.args.get('industry', ''), 'idea_stage': request.args.get('idea_stage', ''), 'reason': request.args.getlist('reason')} %}
+{% set _actions %}
+<style>/* MARSOUD-CRM-P24 + P26 */
+.p24-t{display:inline-block;font-size:10.5px;font-weight:700;border-radius:999px;padding:1px 7px;margin-inline-start:6px;white-space:nowrap}
+.p24-hot{background:#ffe4e6;color:#be123c}.p24-warm{background:#fef3c7;color:#b45309}.p24-cold{background:#e0f2fe;color:#0369a1}
+.p26-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.p26-b{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:500;line-height:1.2;padding:5px 11px;border:1px solid #e2e8f0;border-radius:8px;background:#fff;color:#475569;text-decoration:none;cursor:pointer;list-style:none}
+.p26-b:hover{background:#f8fafc;border-color:#cbd5e1}
+.p26-b.pri{background:#059669;border-color:#059669;color:#fff;font-weight:600}.p26-b.pri:hover{background:#047857}
+.p26-b.on{background:#fff1f2;border-color:#fda4af;color:#be123c}
+.p26-seg{display:inline-flex;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;background:#fff}
+.p26-seg a{font-size:12px;padding:5px 10px;color:#64748b;text-decoration:none}
+.p26-seg a.on{background:#eff6ff;color:#1d4ed8;font-weight:600}
+.p26-menu{position:relative}.p26-menu>summary::-webkit-details-marker{display:none}
+.p26-pop{position:absolute;inset-inline-end:0;top:calc(100% + 4px);z-index:30;min-width:170px;background:#fff;border:1px solid #e2e8f0;border-radius:8px;box-shadow:0 6px 18px rgba(15,23,42,.08);padding:4px;display:flex;flex-direction:column}
+.p26-pop a{font-size:12px;padding:6px 10px;border-radius:6px;color:#334155;text-decoration:none}.p26-pop a:hover{background:#f1f5f9}
+/* calmer + smaller stat cards, pills and filters */
+.mobile-pill-strip{gap:6px!important;margin-bottom:8px!important}
+.mobile-pill-strip .card{padding:6px 8px!important;border-color:#e8edf3!important;box-shadow:none!important}
+.mobile-pill-strip .text-2xl{font-size:1.05rem!important;font-weight:600!important;line-height:1.3!important}
+.mobile-pill-strip .text-xs{font-size:11px!important}
+.p26-pills{margin-bottom:10px!important}
+.p26-pills .card{padding:4px 12px!important;font-size:12px!important;border-color:#e8edf3!important;box-shadow:none!important}
+</style>
+{% set _p24a = dict(request.args.to_dict(), sort='hot') %}
+<div class="p26-bar">
+{% if request.args.get('sort') == 'hot' %}{% set _p24b = dict(request.args.to_dict()) %}{% set _p24x = _p24b.pop('sort', None) %}
+  <a class="p26-b on" href="{{ request.path }}?{{ _p24b | urlencode }}">🔥 الأسخن أولًا ✕</a>
+{% else %}
+  <a class="p26-b" href="{{ request.path }}?{{ _p24a | urlencode }}">🔥 الأسخن أولًا</a>
+{% endif %}
+  <div class="p26-seg">
+    <a href="?{{ request.query_string.decode()|replace('view=list','')|replace('view=board','') }}&view=board" class="{% if view == 'board' %}on{% endif %}">بورد</a>
+    <a href="?{{ request.query_string.decode()|replace('view=list','')|replace('view=board','') }}&view=list" class="{% if view == 'list' %}on{% endif %}">قائمة</a>
+  </div>
+  <details class="p26-menu">
+    <summary class="p26-b">⬇ تصدير</summary>
+    <div class="p26-pop">
+      <a href="{{ url_for('leads.export_excel', **_xf) }}" title="تنزيل قائمة العملاء المحتملين كملف Excel">ملف Excel</a>
+      <a href="{{ url_for('leads.export_excel', group_by='campaign', **_xf) }}" title="تصدير Excel مقسّم حسب الحملة">Excel حسب الحملة</a>
+    </div>
+  </details>
+  {% if has_permission('leads.manage') %}
+  <a href="{{ url_for('leads.new') }}" class="p26-b pri">+ عميل محتمل جديد</a>
+  {% endif %}
+</div>
+{% endset %}
+{{ ui.page_header("العملاء المحتملون", subtitle="من أول تواصل حتى تحويلهم لمشروع.", actions=_actions) }}
 
-<div class="grid grid-cols-7 gap-2 mb-5">
-  {% for s in statuses %}
-  <a href="?status={{ s.name }}" class="card p-3 text-center hover:border-brand-500 {% if status_filter == s.name %}border-brand-500{% endif %}">
-    <div class="text-xs text-slate-500">{{ s.label_ar }}</div>
-    <div class="text-2xl font-bold text-navy-900 font-mono">{{ status_counts.get(s, 0) }}</div>
-  </a>
+
+{# Filter form — wrapped in a <details> so mobile users can collapse it
+   and get back precious vertical space above the Kanban. Desktop hides
+   the summary + always renders open. #}
+<style>/* MARSOUD-CRM-P28 filters */
+.p28-filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.p28-filters .p28-q{flex:1 1 220px;min-width:180px}
+.p28-filters input,.p28-filters select{height:34px;min-height:0;font-size:12.5px;padding:0 10px;border:1px solid #e2e8f0;border-radius:8px;background:#fff}
+.p28-filters .p28-s{width:auto;min-width:130px}
+.p28-go{height:34px;padding:0 18px;border-radius:8px;font-size:12.5px}
+.p28-clear{font-size:12px;color:#be123c;text-decoration:none}
+.p28-adv{width:100%}
+.p28-adv>summary{display:inline-flex;align-items:center;list-style:none;cursor:pointer;font-size:12px;color:#475569;border:1px dashed #cbd5e1;border-radius:8px;padding:5px 12px}
+.p28-adv>summary::-webkit-details-marker{display:none}
+.p28-n{background:#059669;color:#fff;border-radius:999px;font-size:10px;padding:0 6px;margin-inline-start:6px}
+.p28-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:8px}
+.p28-grid label{display:block;font-size:11px;color:#94a3b8;margin-bottom:2px}
+.p28-grid input,.p28-grid select{width:100%}
+</style>
+<details class="card mb-4 mobile-collapsible" id="filter-panel">
+  <summary>
+    <span>🔍 بحث / فلترة</span>
+  </summary>
+    {# MARSOUD-CRM-P28 — one calm row; the rest lives under "advanced" #}
+    {% set _advn = ([date_from, date_to, request.args.get('industry', ''), request.args.get('idea_stage', '')] + request.args.getlist('system') + request.args.getlist('reason')) | select | list | length %}
+    {% set _any = (q or status_filter or rep_filter or campaign_filter or _advn) %}
+    <form method="GET" class="p28-filters">
+      <input type="hidden" name="view" value="{{ view }}">
+      {% if request.args.get('sort') == 'hot' %}<input type="hidden" name="sort" value="hot">{% endif %}
+      <input type="text" name="q" value="{{ q }}" placeholder="🔍 ابحث: اسم / هاتف / خدمة" class="input p28-q" aria-label="بحث">
+      <select name="status" class="select p28-s" aria-label="الحالة">
+        <option value="">الحالة: الكل</option>
+        {% for s in statuses %}<option value="{{ s.name }}" {% if status_filter == s.name %}selected{% endif %}>{{ s.label_ar }}</option>{% endfor %}
+      </select>
+      {% if reps %}
+      <select name="rep" class="select p28-s" aria-label="المسؤول">
+        <option value="">المسؤول: الكل</option>
+        {% for r in reps %}<option value="{{ r.id }}" {% if rep_filter == r.id|string %}selected{% endif %}>{{ r.full_name }}</option>{% endfor %}
+      </select>
+      {% endif %}
+      {% if campaigns %}
+      <select name="campaign" class="select p28-s" aria-label="الحملة">
+        <option value="">الحملة: الكل</option>
+        {% for c in campaigns %}<option value="{{ c.id }}" {% if campaign_filter == c.id|string %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
+      </select>
+      {% endif %}
+      <button type="submit" class="btn-primary p28-go">تطبيق</button>
+      {% if _any %}<a href="{{ request.path }}?view={{ view }}" class="p28-clear">مسح الفلاتر</a>{% endif %}
+      <details class="p28-adv" {% if _advn %}open{% endif %}>
+        <summary>⚙ فلاتر متقدمة{% if _advn %}<span class="p28-n">{{ _advn }}</span>{% endif %}</summary>
+        <div class="p28-grid">
+          <div><label>من تاريخ</label><input type="date" name="from" value="{{ date_from }}" class="input"></div>
+          <div><label>إلى تاريخ</label><input type="date" name="to" value="{{ date_to }}" class="input"></div>
+          <div><label>السيستم المطلوب</label>
+            <select name="system" class="select">
+              <option value="">الكل</option>
+              {% for o in lead_opts('system') %}<option value="{{ o }}" {% if o in request.args.getlist('system') %}selected{% endif %}>{{ o }}</option>{% endfor %}
+            </select></div>
+          <div><label>المجال</label>
+            <select name="industry" class="select">
+              <option value="">الكل</option>
+              {% for o in lead_opts('industry') %}<option value="{{ o }}" {% if request.args.get('industry') == o %}selected{% endif %}>{{ o }}</option>{% endfor %}
+            </select></div>
+          <div><label>حالة الفكرة</label>
+            <select name="idea_stage" class="select">
+              <option value="">الكل</option>
+              {% for o in lead_opts('idea_stage') %}<option value="{{ o }}" {% if request.args.get('idea_stage') == o %}selected{% endif %}>{{ o }}</option>{% endfor %}
+            </select></div>
+          <div><label>سبب غير مؤهل</label>
+            <select name="reason" class="select">
+              <option value="">الكل</option>
+              {% for o in lead_opts('unqualified_reason') %}<option value="{{ o }}" {% if o in request.args.getlist('reason') %}selected{% endif %}>{{ o }}</option>{% endfor %}
+            </select></div>
+        </div>
+      </details>
+    </form>
+</details>
+
+{% if view == 'board' %}
+{# MARSOUD-CRM-EXPANSION §1 — 7-column Kanban. Reuses the exact
+   pattern from tasks/index.html: column per LeadStatus, one card
+   per lead, dropdown for status change (POST /leads/<id>/status —
+   the existing endpoint that writes LeadStatusEvent). Any lead
+   can move to any stage — no transition restrictions per spec. #}
+{# MARSOUD-MOBILE-FIX v2 (Ibrahim 2026-07-03) — one column per swipe
+   on phone (see tasks/index.html for the full rationale). #}
+<style>
+.lc{background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px;border-inline-start:3px solid #cbd5e1;transition:box-shadow .15s,border-color .15s}
+.lc:hover{box-shadow:0 4px 14px rgba(15,23,42,.08)}
+.lc-NEW_LEAD{border-inline-start-color:#94a3b8}.lc-CONTACTED{border-inline-start-color:#60a5fa}
+.lc-MEETING_SCHEDULED{border-inline-start-color:#3b82f6}.lc-NEGOTIATION{border-inline-start-color:#f59e0b}
+.lc-PROPOSAL_SENT{border-inline-start-color:#f97316}.lc-WON{border-inline-start-color:#10b981}
+.lc-LOST{border-inline-start-color:#ef4444}.lc-UNQUALIFIED{border-inline-start-color:#64748b}.lc-NO_RESPONSE{border-inline-start-color:#a8a29e}
+.lc-head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.lc-name{font-weight:700;font-size:13.5px;line-height:1.4;color:#0f172a;word-break:break-word}
+.lc-name:hover{color:#059669}
+.lc-value{font-family:ui-monospace,monospace;font-size:11.5px;font-weight:700;color:#047857;background:#ecfdf5;border-radius:6px;padding:1px 6px;white-space:nowrap;flex:none}
+.lc-num{font-size:10.5px;color:#94a3b8;font-family:ui-monospace,monospace;margin-top:1px}
+.lc-chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+.lc-chip{font-size:10.5px;line-height:1.2;padding:3px 8px;border-radius:999px;background:#eff6ff;color:#1d4ed8;border:1px solid #dbeafe}
+.lc-chip-more{background:#f1f5f9;color:#475569;border-color:#e2e8f0}
+.lc-chip-bad{background:#fef2f2;color:#b91c1c;border-color:#fee2e2}
+.lc-svc{margin-top:6px;font-size:12px;color:#64748b;word-break:break-word}
+.lc-meta{margin-top:8px;display:grid;gap:3px;font-size:11.5px;color:#64748b}
+.lc-meta>span{display:flex;gap:6px;align-items:baseline}
+.lc-meta .k{opacity:.75;flex:none}
+.lc-mtg{margin-top:8px;font-size:11px;color:#1d4ed8;background:#eff6ff;border-radius:6px;padding:3px 8px;display:inline-block}
+.lc-foot{margin-top:10px;padding-top:8px;border-top:1px dashed #e2e8f0;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px;color:#64748b}
+.lc-owner{display:flex;align-items:center;gap:6px;min-width:0}
+.lc-av{width:22px;height:22px;border-radius:50%;background:#e2e8f0;color:#334155;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;flex:none}
+.lc-owner-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lc-actions{display:flex;align-items:center;gap:8px;flex:none}
+.lc-call{text-decoration:none;font-size:14px}
+.lc-date{font-size:10.5px;color:#94a3b8}
+.lc-move{margin-top:8px}
+.lc-move summary{cursor:pointer;font-size:11px;color:#64748b;list-style:none}
+.lc-move summary::-webkit-details-marker{display:none}
+.lc-move[open] summary{color:#059669}
+.lc-move form{display:flex;gap:6px;margin-top:6px;align-items:center}
+.lc-move select{flex:1;min-width:0}
+/* board layout: fixed readable columns, horizontal scroll, per-column vertical scroll */
+.lc-board{display:flex!important;gap:12px;overflow-x:auto!important;padding-bottom:10px;align-items:flex-start}
+.lc-col{flex:0 0 320px;width:320px;max-width:100%}
+@media (max-width:639px){.lc-col{flex:0 0 calc(100vw - 1.5rem);width:calc(100vw - 1.5rem)}}
+.lc-colbody{max-height:calc(100vh - 280px);min-height:60px;overflow-y:auto;padding-inline-end:3px;scrollbar-width:thin}
+.lc-head-row{cursor:pointer;user-select:none}
+.lc-head-row:hover{background:rgba(148,163,184,.12);border-radius:6px}
+.lc-col.lc-collapsed{flex:0 0 54px!important;width:54px!important;padding:10px 6px}
+.lc-col.lc-collapsed .lc-colbody{display:none}
+.lc-col.lc-collapsed .lc-head-row{flex-direction:column;align-items:center;gap:8px;border-bottom:0;margin-bottom:0;padding-bottom:0}
+.lc-col.lc-collapsed .badge{writing-mode:vertical-rl;padding:12px 5px;white-space:nowrap}
+</style>
+<script>
+document.addEventListener("DOMContentLoaded",function(){
+  var key="leadsBoardCollapsed", saved=null;
+  try{saved=JSON.parse(localStorage.getItem(key)||"null");}catch(e){}
+  var st=new URLSearchParams(location.search).get("status");
+  document.querySelectorAll(".lc-col").forEach(function(col){
+    var name=col.dataset.status;
+    var closed=(saved&&typeof saved==="object"&&(name in saved))?saved[name]:(name==="WON"||name==="LOST"||name==="NO_RESPONSE"||name==="UNQUALIFIED");
+    if(st===name){closed=false;}
+    col.classList.toggle("lc-collapsed",!!closed);
+    var head=col.querySelector(".lc-head-row");
+    if(!head){return;}
+    function toggle(){
+      col.classList.toggle("lc-collapsed");
+      var s={};
+      try{s=JSON.parse(localStorage.getItem(key)||"{}")||{};}catch(e){}
+      s[name]=col.classList.contains("lc-collapsed");
+      try{localStorage.setItem(key,JSON.stringify(s));}catch(e){}
+    }
+    head.addEventListener("click",toggle);
+    head.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();toggle();}});
+  });
+});
+</script>
+<style>/* MARSOUD-CRM-P28 board */
+.lc{padding:8px 10px;border-radius:9px}
+.lc-name{font-size:13px}
+.lc-svc1{margin-top:3px;font-size:11.5px;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lc-foot{margin-top:6px;padding-top:6px;border-top:1px solid #f1f5f9}
+.lc-mtg{margin-top:5px;padding:2px 7px}
+.lc-move{margin-top:2px}
+@media (hover:hover){.lc-move summary{opacity:0;transition:opacity .15s}.lc:hover .lc-move summary,.lc-move[open] summary{opacity:1}}
+@media (min-width:768px){
+  .lc-board{overflow-y:hidden!important;align-items:stretch!important;padding-bottom:0!important}
+  .lc-col{display:flex!important;flex-direction:column;height:100%}
+  .lc-colbody{flex:1 1 auto;max-height:none!important;min-height:0}
+}
+</style>
+<script>
+(function(){
+  function fit(){
+    var b=document.querySelector('.lc-board'); if(!b){return;}
+    if(window.innerWidth<768){b.style.height='';return;}
+    var top=b.getBoundingClientRect().top+window.scrollY;
+    b.style.height=Math.max(320,window.innerHeight-top-12)+'px';
+  }
+  document.addEventListener('DOMContentLoaded',function(){fit();setTimeout(fit,250);});
+  window.addEventListener('load',fit);
+  window.addEventListener('resize',fit);
+  document.addEventListener('toggle',function(){setTimeout(fit,0);},true);
+})();
+</script>
+<div class="mobile-kanban-hint text-center text-xs text-slate-500 mb-2 sm:hidden">
+  ← اسحب يمين وشمال بين الأعمدة →
+</div>
+{# Position dots — JS builds one dot per Kanban column at page load
+   and highlights the active one during scroll. Hidden ≥md. #}
+{# MARSOUD-CRM-P30 - drag & drop between board columns #}
+<style>
+.lc[draggable="true"]{cursor:grab}
+.lc.p30-drag{opacity:.35}
+.lc-col.p30-over{outline:2px dashed #10b981;outline-offset:-2px;background:#ecfdf5!important}
+.p30-toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:80;background:#1e293b;color:#fff;font-size:13px;padding:9px 16px;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.2);max-width:90vw}
+.p30-toast.err{background:#b91c1c}
+/* MARSOUD-CRM-P32 - touch drag */
+.lc[data-url]{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+body.p30-touching{overscroll-behavior:contain}
+</style>
+<script>
+(function(){
+  var card=null, fromBody=null, fromNext=null, busy=false;
+  function toast(msg,err){
+    var t=document.createElement('div'); t.className='p30-toast'+(err?' err':''); t.textContent=msg;
+    document.body.appendChild(t); setTimeout(function(){t.remove();},3500);
+  }
+  function token(){
+    var m=document.querySelector('meta[name="csrf-token"]'); if(m){return m.content;}
+    var i=document.querySelector('input[name="csrf_token"]'); return i?i.value:'';
+  }
+  function recount(col){
+    if(!col){return;}
+    var n=col.querySelectorAll('.lc-colbody > .lc').length;
+    var c=col.querySelector('.lc-head-row .font-mono'); if(c){c.textContent=n;}
+  }
+  function clearOver(){document.querySelectorAll('.lc-col.p30-over').forEach(function(c){c.classList.remove('p30-over');});}
+  document.addEventListener('dragstart',function(e){
+    var c=e.target.closest&&e.target.closest('.lc[data-url]'); if(!c||busy){return;}
+    card=c; fromBody=c.parentNode; fromNext=c.nextSibling;
+    try{e.dataTransfer.setData('text/plain',c.dataset.lid); e.dataTransfer.effectAllowed='move';}catch(x){}
+    setTimeout(function(){c.classList.add('p30-drag');},0);
+  });
+  document.addEventListener('dragend',function(){
+    if(card){card.classList.remove('p30-drag');} card=null; clearOver();
+  });
+  document.addEventListener('dragover',function(e){
+    if(!card){return;}
+    var b=document.querySelector('.lc-board');
+    if(b){
+      var r=b.getBoundingClientRect();
+      if(e.clientX>r.right-60){b.scrollLeft+=22;} else if(e.clientX<r.left+60){b.scrollLeft-=22;}
+    }
+    var col=e.target.closest&&e.target.closest('.lc-col'); if(!col){return;}
+    e.preventDefault(); e.dataTransfer.dropEffect='move';
+    if(!col.classList.contains('p30-over')){clearOver(); col.classList.add('p30-over');}
+  });
+  document.addEventListener('drop',function(e){
+    if(!card){return;}
+    var col=e.target.closest&&e.target.closest('.lc-col'); if(!col){return;}
+    e.preventDefault(); clearOver();
+    doMove(col);
+  });
+  function doMove(col){
+    var to=col.dataset.status, body=col.querySelector('.lc-colbody');
+    var oldCol=fromBody.closest('.lc-col'), from=oldCol&&oldCol.dataset.status;
+    if(!to||to===from||!body){return;}
+    if(to==='UNQUALIFIED'){toast('«غير مؤهل» محتاجة اختيار الأسباب، افتحي صفحة العميل وغيّري الحالة من هناك',true);return;}
+    var c=card, url=c.dataset.url;
+    busy=true;
+    body.insertBefore(c,body.firstChild); recount(col); recount(oldCol);
+    var fd=new FormData(); fd.append('new_status',to);
+    var h={'X-Requested-With':'fetch'}; var t=token(); if(t){h['X-CSRFToken']=t; fd.append('csrf_token',t);}
+    fetch(url,{method:'POST',headers:h,body:fd,credentials:'same-origin'})
+    .then(function(r){return r.json().catch(function(){return {ok:false,error:'تعذر الحفظ'};});})
+    .then(function(j){
+      if(!j.ok){throw new Error(j.error||'تعذر الحفظ');}
+      c.className=c.className.replace(/\blc-[A-Z_]+\b/g,'').replace(/\s+/g,' ').trim()+' lc-'+to;
+      c.querySelectorAll('.lc-move select option').forEach(function(o){var v=(o.value===to);o.hidden=v;o.disabled=v;});
+      toast('تم النقل إلى: '+(j.label||to));
+    })
+    .catch(function(err){
+      fromBody.insertBefore(c,fromNext&&fromNext.parentNode===fromBody?fromNext:null);
+      recount(col); recount(oldCol);
+      toast(err.message||'تعذر الحفظ',true);
+    })
+    .then(function(){busy=false;});
+  }
+  /* MARSOUD-CRM-P32 - touch: long-press a card (about 0.3s), then drag it onto a column */
+  var tc=null, tt=null, tact=false, tghost=null, tsx=0, tsy=0, tox=0, toy=0, tlx=0, tly=0, traf=null, tclick=false, tsnap='';
+  function tclean(){
+    clearTimeout(tt); tt=null;
+    if(tghost){tghost.remove(); tghost=null;}
+    if(tc){tc.classList.remove('p30-drag');}
+    document.body.classList.remove('p30-touching');
+    var b=document.querySelector('.lc-board'); if(b){b.style.scrollSnapType=tsnap;}
+    if(traf){cancelAnimationFrame(traf); traf=null;}
+    tact=false; tc=null; clearOver();
+  }
+  function tloop(){
+    if(!tact){return;}
+    var b=document.querySelector('.lc-board');
+    if(b){
+      var r=b.getBoundingClientRect();
+      if(tlx>r.right-60){b.scrollLeft+=14;} else if(tlx<r.left+60){b.scrollLeft-=14;}
+    }
+    traf=requestAnimationFrame(tloop);
+  }
+  function tbegin(){
+    if(!tc){return;}
+    tact=true; card=tc; fromBody=tc.parentNode; fromNext=tc.nextSibling;
+    tc.classList.add('p30-drag'); document.body.classList.add('p30-touching');
+    var r=tc.getBoundingClientRect(); tox=tsx-r.left; toy=tsy-r.top; tlx=tsx; tly=tsy;
+    tghost=tc.cloneNode(true);
+    tghost.className=tc.className.replace('p30-drag','').trim();
+    tghost.removeAttribute('data-url'); tghost.removeAttribute('draggable');
+    tghost.style.cssText='position:fixed;z-index:90;pointer-events:none;margin:0;width:'+r.width+'px;left:'+r.left+'px;top:'+r.top+'px;opacity:.92;box-shadow:0 10px 25px rgba(0,0,0,.25);transform:rotate(2deg)';
+    document.body.appendChild(tghost);
+    var b=document.querySelector('.lc-board'); if(b){tsnap=b.style.scrollSnapType; b.style.scrollSnapType='none';}
+    if(navigator.vibrate){try{navigator.vibrate(15);}catch(x){}}
+    traf=requestAnimationFrame(tloop);
+  }
+  document.addEventListener('touchstart',function(e){
+    if(busy||card||tc||e.touches.length!==1){return;}
+    var c=e.target.closest&&e.target.closest('.lc[data-url]'); if(!c){return;}
+    if(e.target.closest('select,input,button,textarea,summary,.lc-move')){return;}
+    var t=e.touches[0]; tsx=t.clientX; tsy=t.clientY; tc=c;
+    tt=setTimeout(tbegin,320);
+  },{passive:true});
+  document.addEventListener('touchmove',function(e){
+    if(!tc){return;}
+    var t=e.touches[0];
+    if(!tact){
+      if(Math.abs(t.clientX-tsx)>8||Math.abs(t.clientY-tsy)>8){tclean();}
+      return;
+    }
+    e.preventDefault();
+    tlx=t.clientX; tly=t.clientY;
+    if(tghost){tghost.style.left=(tlx-tox)+'px'; tghost.style.top=(tly-toy)+'px';}
+    var el=document.elementFromPoint(tlx,tly), col=el&&el.closest&&el.closest('.lc-col');
+    clearOver(); if(col){col.classList.add('p30-over');}
+  },{passive:false});
+  document.addEventListener('touchend',function(e){
+    if(!tc){return;}
+    if(!tact){tclean();return;}
+    e.preventDefault();
+    var t=e.changedTouches[0], el=document.elementFromPoint(t.clientX,t.clientY), col=el&&el.closest&&el.closest('.lc-col');
+    tclick=true; setTimeout(function(){tclick=false;},500);
+    if(col){doMove(col);}
+    card=null; tclean();
+  },{passive:false});
+  document.addEventListener('touchcancel',function(){if(tc){card=null; tclean();}});
+  document.addEventListener('contextmenu',function(e){if(tc){e.preventDefault();}});
+  document.addEventListener('click',function(e){if(tclick){e.preventDefault(); e.stopPropagation();}},true);
+})();
+</script>
+<div class="kanban-dots" data-for="leads-kanban"></div>
+<div class="kanban-scroll lc-board flex gap-3 overflow-x-auto pb-2 snap-x snap-mandatory -mx-3 px-3 lg:mx-0 lg:px-0">
+  {% for s in board_statuses %}
+  <div class="bg-slate-50 rounded-lg p-3 flex-shrink-0 w-[calc(100vw-1.5rem)] sm:w-[320px] lc-col snap-start snap-always" data-status="{{ s.name }}">
+    <div class="flex items-center justify-between mb-3 pb-2 border-b border-slate-200 gap-2 lc-head-row" role="button" tabindex="0" title="اضغط للطي / الفتح">
+      <span class="badge {{ s.badge_class }} text-xs whitespace-nowrap">{{ s.label_ar }}</span>
+      <span class="text-xs font-mono text-slate-500">{{ columns.get(s, [])|length }}</span>
+    </div>
+    <div class="space-y-2 lc-colbody">
+      {% for l in columns.get(s, []) %}
+        {% set _sl = l.systems_list %}
+          {% set _tip = [l.industry, l.idea_stage, (l.campaign.name if l.campaign else None), l.source] | select | join(' · ') %}
+          <article class="lc lc-{{ s.name }}"{% if has_permission('leads.manage') %} draggable="true" data-lid="{{ l.id }}" data-url="{{ url_for('leads.status', lead_id=l.id) }}"{% endif %} {% if _tip %}title="{{ _tip }}"{% endif %}>
+            <div class="lc-head">
+              <a href="{{ url_for('leads.detail', lead_id=l.id) }}" class="lc-name">{{ l.client_name }}</a>{% set _t = (temps or {}).get(l.id) %}{% if _t %}<span class="p24-t p24-{{ _t.t }}" title="درجة {{ _t.score }}">{{ _t.icon }} {{ _t.label }}</span>{% endif %}
+              {% if l.expected_value %}<span class="lc-value">{{ "{:,.0f}".format(l.expected_value|float) }}</span>{% endif %}
+            </div>
+            <div class="lc-num">{{ l.number or ('#' ~ l.id) }}</div>
+            <div class="lc-svc1" title="{{ _sl|join('، ') if _sl else (l.service_needed or '') }}">{{ _sl|join('، ') if _sl else (l.service_needed or '—') }}</div>
+            {% if l.unqualified_reasons_list %}
+            <div class="lc-chips">
+              {% for rname in l.unqualified_reasons_list %}<span class="lc-chip lc-chip-bad">{{ rname }}</span>{% endfor %}
+            </div>
+            {% endif %}
+            {% if l.next_meeting %}
+            <div class="lc-mtg">📅 {{ l.next_meeting | company_dt('%Y-%m-%d %H:%M') }}</div>
+            {% endif %}
+            <div class="lc-foot">
+              <div class="lc-owner">
+                <span class="lc-av">{{ l.assigned_to.full_name[:1] if l.assigned_to else '?' }}</span>
+                <span class="lc-owner-name">{{ l.assigned_to.full_name if l.assigned_to else 'بدون مسؤول' }}</span>
+              </div>
+              <div class="lc-actions">
+                <span class="lc-date">{{ l.created_at | company_dt('%Y-%m-%d') }}</span>
+                {% if l.phone %}<a href="tel:{{ l.phone }}" class="lc-call" dir="ltr" title="اتصال">📞</a>{% endif %}
+              </div>
+            </div>
+            {% if has_permission('leads.manage') %}
+            <details class="lc-move">
+              <summary>↔ نقل لمرحلة تانية</summary>
+              <form method="POST" action="{{ url_for('leads.status', lead_id=l.id) }}">
+                <input type="hidden" name="return_to" value="board">
+                <select name="new_status" required class="select text-xs py-1">
+                  <option value="" disabled selected>اختار المرحلة…</option>
+                  {% for st in statuses %}
+                    {% if st != l.status and st.name != 'UNQUALIFIED' %}
+                    <option value="{{ st.name }}">{{ st.label_ar }}</option>
+                    {% endif %}
+                  {% endfor %}
+                </select>
+                <button type="submit" class="text-xs text-brand-600 hover:underline">حفظ</button>
+              </form>
+            </details>
+            {% endif %}
+          </article>
+        {% else %}
+      <div class="text-xs text-slate-500 text-center py-4">فارغ</div>
+      {% endfor %}
+    </div>
+  </div>
   {% endfor %}
 </div>
 
-<form method="GET" class="flex flex-wrap items-end gap-3 mb-4 card p-4">
-  <div class="flex-1 min-w-[200px]">
-    <label class="block text-xs font-semibold text-slate-700 mb-1">بحث</label>
-    <input type="text" name="q" value="{{ q }}" placeholder="اسم / هاتف / خدمة" class="input text-sm">
-  </div>
-  <div>
-    <label class="block text-xs font-semibold text-slate-700 mb-1">الحالة</label>
-    <select name="status" class="select text-sm">
-      <option value="">الكل</option>
-      {% for s in statuses %}<option value="{{ s.name }}" {% if status_filter == s.name %}selected{% endif %}>{{ s.label_ar }}</option>{% endfor %}
-    </select>
-  </div>
-  {% if reps %}
-  <div>
-    <label class="block text-xs font-semibold text-slate-700 mb-1">المسؤول</label>
-    <select name="rep" class="select text-sm">
-      <option value="">الكل</option>
-      {% for r in reps %}<option value="{{ r.id }}" {% if rep_filter == r.id|string %}selected{% endif %}>{{ r.full_name }}</option>{% endfor %}
-    </select>
-  </div>
-  {% endif %}
-  <div>
-    <label class="block text-xs font-semibold text-slate-700 mb-1">من تاريخ</label>
-    <input type="date" name="from" value="{{ date_from }}" class="input text-sm">
-  </div>
-  <div>
-    <label class="block text-xs font-semibold text-slate-700 mb-1">إلى تاريخ</label>
-    <input type="date" name="to" value="{{ date_to }}" class="input text-sm">
-  </div>
-  <button type="submit" class="btn-primary text-sm">تطبيق</button>
-</form>
-
+{% else %}
 <div class="card p-6">
   <table class="data-table">
     <thead>
       <tr>
         <th>العميل</th>
-        <th>الخدمة</th>
+        <th>السيستم المطلوب</th>
+          <th>المجال</th>
         <th>المسؤول</th>
         <th>الهاتف</th>
         <th>الحالة</th>
@@ -67,20 +484,27 @@
     {% for l in leads %}
       <tr>
         <td>
-          <a href="{{ url_for('leads.detail', lead_id=l.id) }}" class="font-semibold hover:text-brand-600">{{ l.client_name }}</a>
+          <a href="{{ url_for('leads.detail', lead_id=l.id) }}" class="font-semibold hover:text-brand-600">{{ l.client_name }}</a>{% set _t = (temps or {}).get(l.id) %}{% if _t %}<span class="p24-t p24-{{ _t.t }}" title="درجة {{ _t.score }}">{{ _t.icon }} {{ _t.label }}</span>{% endif %}
           {% if l.email %}<div class="text-xs text-slate-500" dir="ltr">{{ l.email }}</div>{% endif %}
         </td>
-        <td class="text-sm">{{ l.service_needed }}</td>
+        <td class="text-sm">{{ l.systems_list|join("، ") if l.systems_list else l.service_needed }}</td>
+          <td class="text-sm">{{ l.industry or "—" }}</td>
         <td class="text-sm">{{ l.assigned_to.full_name if l.assigned_to else '—' }}</td>
         <td class="text-sm font-mono" dir="ltr">{{ l.phone }}</td>
         <td><span class="badge {{ l.status.badge_class }}">{{ l.status.label_ar }}</span></td>
-        <td class="text-xs font-mono">{{ l.next_meeting.strftime('%Y-%m-%d %H:%M') if l.next_meeting else '—' }}</td>
-        <td class="text-xs text-slate-500">{{ l.created_at.strftime('%Y-%m-%d') }}</td>
+        <td class="text-xs font-mono">{{ l.next_meeting | company_dt('%Y-%m-%d %H:%M') if l.next_meeting else '—' }}</td>
+        <td class="text-xs text-slate-500">{{ l.created_at | company_dt('%Y-%m-%d') }}</td>
       </tr>
     {% else %}
-      <tr><td colspan="7" class="text-center text-slate-400 py-6">لا يوجد عملاء محتملون مطابقون.</td></tr>
+      <tr><td colspan="8" class="text-center text-slate-500 py-6">لا يوجد عملاء محتملون مطابقون.</td></tr>
     {% endfor %}
     </tbody>
   </table>
 </div>
+{% endif %}
+
+{# Floating filter FAB — opens the collapsed filter panel from anywhere
+   on the page. Only visible on mobile once user scrolls past ~300px. #}
+<button type="button" class="filter-fab" data-target="#filter-panel"
+        aria-label="بحث / فلترة">🔍</button>
 {% endblock %}

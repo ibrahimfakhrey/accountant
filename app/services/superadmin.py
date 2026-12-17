@@ -17,13 +17,30 @@ from app.models import (
 
 
 def superadmin_required(fn):
-    """Block every non-superadmin from a route (403 instead of redirect)."""
+    """Block every non-superadmin from a route (403 instead of redirect).
+
+    MARSOUD-APPROVAL-GATED-SUPERADMIN (2026-08-12) — when the
+    caller is a superadmin with `requires_approval=True`, the
+    request is routed through the approval gate. The gate returns
+    None to let the call fall through (GET / self-scoped exempt /
+    an in-flight approval replay), or a redirect/abort response to
+    intercept it. All destructive superadmin.* write attempts
+    become pending rows for the primary superadmin to decide
+    from /admin/pending-actions.
+    """
     @wraps(fn)
     def wrapper(*args, **kwargs):
         if not current_user.is_authenticated or not getattr(
             current_user, "is_superadmin", False
         ):
             abort(403)
+        if getattr(current_user, "requires_approval", False):
+            # Local import — the approval service imports models
+            # that eventually import back through this module.
+            from app.services.superadmin_approval import gate_request
+            gated = gate_request()
+            if gated is not None:
+                return gated
         return fn(*args, **kwargs)
     return wrapper
 
@@ -97,10 +114,26 @@ def platform_overview():
     }
 
 
-def companies_with_stats():
-    """Every company with a few cross-tenant counts. Used by /admin/companies."""
+def companies_with_stats(include_deleted=False):
+    """Every company with a few cross-tenant counts. Used by /admin/companies.
+
+    MARSOUD-BOT-PROTECTION-01 (Abdelhamid 2026-07-24) — also annotates
+    each row with `owner_verified` (True iff the owner's status is
+    not PENDING_VERIFICATION). The admin list uses this to hide bot
+    signups by default until they verify their email.
+
+    MARSOUD-COMPANIES-BULK-DELETE (2026-08-12) — soft-deleted rows
+    (deleted_at IS NOT NULL) are hidden from the default query.
+    /admin/companies/deleted passes include_deleted=True to see them.
+    Callers that need EVERYTHING (both live + deleted, e.g. audit
+    routes) can still pass include_deleted=True and filter downstream.
+    """
+    from app.models import UserStatus
+    q = Company.query
+    if not include_deleted:
+        q = q.filter(Company.deleted_at.is_(None))
     rows = []
-    for c in Company.query.order_by(Company.created_at.desc()).all():
+    for c in q.order_by(Company.created_at.desc()).all():
         users = db.session.query(func.count()).select_from(user_companies).filter(
             user_companies.c.company_id == c.id
         ).scalar() or 0
@@ -112,12 +145,61 @@ def companies_with_stats():
             .filter(user_companies.c.company_id == c.id)
             .scalar()
         )
+        # Owner verification status. If there are multiple owners, we
+        # consider the company "verified" as soon as any one owner has
+        # verified — the common case is one owner, and this handles
+        # legacy multi-owner rows gracefully.
+        owner_verified = db.session.execute(
+            db.select(User.status)
+            .join(user_companies,
+                  user_companies.c.user_id == User.id)
+            .where(user_companies.c.company_id == c.id)
+            .where(user_companies.c.role == "owner")
+        ).scalars().all()
+        is_verified = any(
+            s != UserStatus.PENDING_VERIFICATION.value
+            for s in owner_verified
+        ) if owner_verified else True
+        # MARSOUD-TKT-ADMIN-OWNER-COL (2026-08-31) — resolve the primary
+        # owner of the tenant company so /admin/companies can render a
+        # clickable "owner" column linking to /admin/users/<id>. If a
+        # company has more than one owner (rare, legacy), pick the
+        # first one deterministically by user id.
+        #
+        # 2026-08-31 (later same day): fallback ladder so companies
+        # without an explicit `owner` still show a human. Order:
+        #   1. role='owner'   (primary — original behavior)
+        #   2. role='admin'   (next-best contact)
+        #   3. ANY user       (last resort — better than a bare '—')
+        # The row also carries `owner_role` so the template can render
+        # a small badge on fallback rows (e.g. "admin (fallback)")
+        # to make it obvious the shown user isn't the real owner.
+        def _pick_owner(role=None):
+            q = (db.session.query(User)
+                 .join(user_companies, user_companies.c.user_id == User.id)
+                 .filter(user_companies.c.company_id == c.id))
+            if role is not None:
+                q = q.filter(user_companies.c.role == role)
+            return q.order_by(User.id.asc()).first()
+
+        owner_row = _pick_owner("owner")
+        owner_role = "owner" if owner_row else None
+        if owner_row is None:
+            owner_row = _pick_owner("admin")
+            owner_role = "admin" if owner_row else None
+        if owner_row is None:
+            owner_row = _pick_owner(None)   # any role
+            owner_role = "member" if owner_row else None
+
         rows.append({
             "company": c,
             "users": users,
             "journals": journals,
             "invoices": invoices,
             "last_activity": last_user_login,
+            "owner_verified": is_verified,
+            "owner": owner_row,   # User or None
+            "owner_role": owner_role,  # "owner" | "admin" | "member" | None
         })
     return rows
 
@@ -166,3 +248,119 @@ def end_impersonation():
 
 def is_impersonating():
     return bool(session.get(IMPERSONATION_SESSION_KEY))
+
+
+def ai_usage_overview():
+    """Per-company AI token usage vs plan quota (this month) plus
+    all-time totals and a rough USD cost estimate. Used by
+    /admin/ai-usage. MARSOUD-AI-USAGE-DASHBOARD (Abdelhamid 2026-07-29).
+    """
+    from app.models import Company, AiTokenUsage, QUOTA_AI_TOKENS_MONTH
+    from app.services.quotas import (
+        get_quota, is_unlimited, count_ai_tokens_this_month,
+    )
+
+    rows = []
+    for c in Company.query.order_by(Company.created_at.desc()).all():
+        month_used = count_ai_tokens_this_month(c)
+        agg = db.session.query(
+            func.coalesce(func.sum(AiTokenUsage.total_tokens), 0),
+            func.coalesce(func.sum(AiTokenUsage.input_tokens), 0),
+            func.coalesce(func.sum(AiTokenUsage.output_tokens), 0),
+            func.count(AiTokenUsage.id),
+            func.max(AiTokenUsage.created_at),
+        ).filter(AiTokenUsage.company_id == c.id).first()
+        all_time_total, all_time_input, all_time_output, call_count, last_used = agg
+
+        if not all_time_total and not month_used:
+            continue
+
+        quota = get_quota(c, QUOTA_AI_TOKENS_MONTH)
+        unlimited = is_unlimited(quota)
+        included = int(quota.included_amount) if quota else None
+        pct = round((month_used / included) * 100, 1) if (included and not unlimited) else None
+
+        est_cost_usd = (int(all_time_input or 0) / 1_000_000 * 3.0
+                        + int(all_time_output or 0) / 1_000_000 * 15.0)
+
+        rows.append({
+            "company": c,
+            "month_used": month_used,
+            "included": included,
+            "unlimited": unlimited,
+            "pct": pct,
+            "all_time_total": int(all_time_total or 0),
+            "all_time_input": int(all_time_input or 0),
+            "all_time_output": int(all_time_output or 0),
+            "call_count": int(call_count or 0),
+            "last_used": last_used,
+            "est_cost_usd": round(est_cost_usd, 4),
+        })
+
+    rows.sort(key=lambda r: r["month_used"], reverse=True)
+    return rows
+
+
+# ── MARSOUD-VBILL-STATUS-VISIBILITY (2026-08-17) — TKT-D ── #
+
+def overdue_vendor_bills_by_company():
+    """Cross-tenant super-admin view of every open, overdue vendor
+    bill across all non-deleted companies.
+
+    Returns a list of {company, bills:[{...bill dict}, ...],
+    total_amount, currency}. Uses the SAME `vendor_bill_bucket`
+    helper as the tenant dashboard + list so the super-admin never
+    sees a different picture from the company it's mirroring.
+
+    Skipped: deleted companies, tenants with zero overdue bills.
+    Sorted most-overdue-total first so the busiest tenants surface
+    at the top.
+    """
+    from datetime import date as _date
+    from app.models import VendorBill, VendorBillStatus, Company
+    from app.services.vendor_bills import vendor_bill_bucket
+
+    today = _date.today()
+    _OPEN = (VendorBillStatus.POSTED,
+             VendorBillStatus.PARTIALLY_PAID,
+             VendorBillStatus.OVERDUE,
+             VendorBillStatus.PARTIALLY_REFUNDED)
+
+    # One query. Group by company in Python — cheap for the number
+    # of tenants Marsoud has (bill count matters more, and the
+    # bucket check filters that down).
+    raw = (VendorBill.query
+           .join(Company, VendorBill.company_id == Company.id)
+           .filter(Company.deleted_at.is_(None))
+           .filter(VendorBill.deleted_at.is_(None))
+           .filter(VendorBill.status.in_(_OPEN))
+           .filter(VendorBill.due_date < today)
+           .order_by(VendorBill.due_date.asc())
+           .all())
+
+    by_co = {}
+    for b in raw:
+        if vendor_bill_bucket(b, today=today) != "overdue":
+            continue
+        co = b.company
+        entry = by_co.setdefault(co.id, {
+            "company": co,
+            "bills": [],
+            "total_amount": 0.0,
+        })
+        amt = float(b.balance or 0)
+        entry["total_amount"] += amt
+        entry["bills"].append({
+            "id": b.id,
+            "number": b.number,
+            "vendor_name": b.vendor.name if b.vendor else "—",
+            "amount": amt,
+            "currency": b.currency,
+            "due_date": b.due_date,
+            "days_late": (today - b.due_date).days
+                         if b.due_date else 0,
+        })
+
+    rows = list(by_co.values())
+    rows.sort(key=lambda r: r["total_amount"], reverse=True)
+    return rows

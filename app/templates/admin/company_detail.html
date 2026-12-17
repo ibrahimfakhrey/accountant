@@ -2,23 +2,122 @@
 {% block page_title %}{{ company.name }}{% endblock %}
 {% block content %}
 
+{# MARSOUD-SUPERADMIN-CONTROL-01 T4 (2026-08-08) — quick jump
+   to the /admin/overrides page pre-filtered on this company.
+   T6 will replace this link with an inline "Features" tab on
+   the same page. #}
+<div class="mb-3 flex justify-end">
+  <a href="{{ url_for('superadmin.overrides_index',
+                       company_id=company.id) }}"
+     class="text-sm text-brand-600 hover:underline">
+    🧩 استثناءات هذه الشركة →
+  </a>
+</div>
+
 <div class="grid grid-cols-3 gap-4 mb-6">
   <div class="stat-muted p-5">
     <div class="text-xs text-ink-200">العملة</div>
-    <div class="text-2xl font-bold text-white">{{ company.base_currency }}</div>
+    <div class="text-2xl font-bold text-slate-900">{{ company.base_currency|currency_ar }}</div>
   </div>
   <div class="stat-muted p-5">
     <div class="text-xs text-ink-200">نسبة الضريبة</div>
-    <div class="text-2xl font-bold text-white">{{ company.vat_rate }}%</div>
+    <div class="text-2xl font-bold text-slate-900">{{ company.vat_rate }}%</div>
   </div>
   <div class="stat-muted p-5">
     <div class="text-xs text-ink-200">الحالة</div>
-    {% set s = company.status or 'ACTIVE' %}
-    <div class="text-2xl font-bold {% if s=='ACTIVE' %}text-emerald-300{% elif s=='TRIAL' %}text-amber-300{% else %}text-rose-300{% endif %}">
-      {{ {'ACTIVE':'نشطة','TRIAL':'تجريبية','SUSPENDED':'موقوفة'}[s] }}
+    {# MARSOUD-PLAN-SSOT — was reading company.subscription_plan.name_ar
+       fallback to legacy company.plan string ("FREE"). Now goes through
+       the single-source-of-truth helper so plan + status are always
+       consistent with the Active Subscription. #}
+    {% set ps = plan_snapshot(company) %}
+    <div class="text-2xl font-bold
+      {% if ps.access_mode == 'full' %}text-emerald-700
+      {% elif ps.access_mode == 'warning' %}text-amber-700
+      {% elif ps.access_mode == 'read_only' %}text-rose-700
+      {% else %}text-slate-500{% endif %}">
+      {{ ps.status_label_ar }}
     </div>
-    <div class="text-xs text-ink-200 mt-1">الباقة: <span class="font-semibold text-white">{{ company.plan or 'FREE' }}</span></div>
+    <div class="text-xs text-ink-200 mt-1">
+      الباقة: <span class="font-semibold text-slate-900">
+        {{ ps.plan_name_ar or 'بلا باقة' }}
+      </span>
+    </div>
+    {% if ps.is_trial and ps.trial_ends_at %}
+    <div class="text-xs text-ink-200 mt-1">
+      التجربة تنتهي:
+      <span class="font-mono">{{ ps.trial_ends_at | company_dt('%Y-%m-%d') }}</span>
+    </div>
+    {% elif ps.subscription_expires_at %}
+    <div class="text-xs text-ink-200 mt-1">
+      الاشتراك ينتهي:
+      <span class="font-mono">{{ ps.subscription_expires_at | company_dt('%Y-%m-%d') }}</span>
+    </div>
+    {% endif %}
+    {% set legacy_status = company.status or 'ACTIVE' %}
+    {% if legacy_status == 'SUSPENDED' %}
+    <div class="text-xs text-rose-700 font-semibold mt-1">حساب موقوف يدوياً</div>
+    {% endif %}
   </div>
+</div>
+
+{# MARSOUD-57.2 — quick plan switcher (subscription_plan FK).
+   Lives on the detail page so the admin doesn't bounce to the full
+   company-edit form just to swap a plan. #}
+<div class="card p-4 mb-4">
+  <form method="POST" action="{{ url_for('superadmin.companies_assign_plan', company_id=company.id) }}" class="flex flex-wrap items-end gap-3">
+    <div>
+      <label class="block text-xs font-semibold text-ink-200 mb-1">الباقة المرتبطة</label>
+      <select name="plan_id" class="select text-sm">
+        <option value="">— بدون باقة —</option>
+        {% for pl in plans %}
+        <option value="{{ pl.id }}" {% if company.plan_id == pl.id %}selected{% endif %}>{{ pl.name_ar }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <button type="submit" class="btn btn-primary text-sm">💾 تحديث الباقة</button>
+    <a href="{{ url_for('superadmin.plans_index') }}" class="text-xs text-ink-200 hover:text-white">إدارة الباقات →</a>
+  </form>
+</div>
+
+{# marsoud-p101 -- Industry Preset & Vertical Capabilities Card #}
+<div class="card p-5 mb-4">
+  <div class="flex items-center justify-between flex-wrap gap-2 mb-3">
+    <div>
+      <h3 class="font-bold text-slate-900">🏴 مجال نشاط الشركة (Industry Preset)</h3>
+      <p class="text-xs text-ink-200 mt-0.5">{{ current_preset.description_ar }}</p>
+    </div>
+    <span class="badge badge-ok">{{ current_preset.icon }} {{ current_preset.label_ar }}</span>
+  </div>
+
+  <form method="POST" action="{{ url_for("superadmin.company_apply_industry", company_id=company.id) }}" class="space-y-3">
+    <div class="flex flex-wrap items-end gap-3">
+      <div class="min-w-[260px]">
+        <label class="block text-xs font-semibold text-ink-200 mb-1">اختر قالب المجال لتفعيله</label>
+        <select name="industry_code" class="select text-sm w-full">
+          {% for pr in industry_presets %}
+          <option value="{{ pr.code }}" {% if company.industry_code == pr.code %}selected{% endif %}>
+            {{ pr.icon }} {{ pr.label_ar }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+      <button type="submit" class="btn btn-primary text-sm">✨ تطبيق قالب المجال</button>
+    </div>
+
+    <div class="pt-2 border-t border-slate-100">
+      <div class="text-xs font-semibold text-ink-200 mb-2">الخصائص المرعّة حاليա لهذه الشركة:</div>
+      <div class="flex flex-wrap gap-2">
+        {% set cfeats = company.features %}
+        {% for fkey, flabel in feature_labels_ar.items() %}
+          {% if cfeats.get(fkey) %}
+          <span class="badge badge-ok">✓ {{ flabel }}</span>
+          {% else %}
+          <span class="badge badge-neutral opacity-60">ʝ {{ flabel }}</span>
+          {% endif %}
+        {% endfor %}
+      </div>
+    </div>
+  </form>
 </div>
 
 <div class="flex gap-2 mb-4">
@@ -34,15 +133,317 @@
   </form>
 </div>
 
+{# ═══ MARSOUD-SUPERADMIN-CONTROL-01 T6 (2026-08-08) — Company 360° ═══
+   Five read-only cards composed from app/services/company_360.py.
+   Order: subscription → usage → AI → modules → errors → then the
+   existing users / activity / delete grid below. Each card is
+   independent — if its composer failed the context var is None/[]
+   and the card renders an empty state. #}
+
+{# ── Subscription card ─────────────────────────────────────────── #}
+{% if subscription %}
+<div class="card p-5 mb-4">
+  <div class="flex items-center justify-between mb-3 flex-wrap gap-2">
+    <h3 class="font-bold text-slate-900">💳 حالة الاشتراك</h3>
+    <div class="flex items-center gap-2 flex-wrap">
+      {% set st = subscription.state %}
+      <span class="badge
+        {% if st == 'active' %}badge-ok
+        {% elif st == 'grace' %}badge-neutral
+        {% else %}badge-bad{% endif %}">
+        {% if st == 'active' %}نشط
+        {% elif st == 'grace' %}فترة سماح
+        {% else %}للقراءة فقط{% endif %}
+      </span>
+      {% if subscription.days_remaining is not none %}
+      <span class="badge badge-neutral">
+        {% if subscription.days_remaining >= 0 %}
+          متبقّي {{ subscription.days_remaining }} يوم
+        {% else %}
+          متأخر {{ -subscription.days_remaining }} يوم
+        {% endif %}
+      </span>
+      {% endif %}
+      {% if subscription.frequency %}
+      <span class="badge badge-neutral">{{ subscription.frequency }}</span>
+      {% endif %}
+      {% if subscription.price_lock %}
+      <span class="badge badge-neutral">🔒 سعر مثبّت</span>
+      {% endif %}
+    </div>
+  </div>
+  <div class="grid grid-cols-1 md:grid-cols-4 gap-3 text-sm">
+    <div>
+      <div class="text-xs text-ink-200">تاريخ الانتهاء</div>
+      <div class="font-mono">
+        {{ subscription.expires_at | company_dt('%Y-%m-%d') if subscription.expires_at else '—' }}
+      </div>
+    </div>
+    <div>
+      <div class="text-xs text-ink-200">آخر يوم سماح</div>
+      <div class="font-mono">
+        {{ subscription.grace_end.strftime('%Y-%m-%d') if subscription.grace_end else '—' }}
+      </div>
+    </div>
+    <div>
+      <div class="text-xs text-ink-200">فاتورة SaaS التالية</div>
+      <div class="font-mono">
+        {% if subscription.next_billing_date %}
+          {{ subscription.next_billing_date.strftime('%Y-%m-%d') }}
+        {% else %}—{% endif %}
+      </div>
+    </div>
+    <div>
+      <div class="text-xs text-ink-200">فواتير SaaS مفتوحة</div>
+      <div class="font-mono">
+        {% if subscription.outstanding_saas_count > 0 %}
+          <span class="text-rose-600 font-bold">{{ subscription.outstanding_saas_count }}</span>
+          {# MARSOUD-TKT-SAAS-INDEX-COMPANY-FILTER — pass the current
+             company id so the list narrows to THIS tenant's open
+             invoices instead of dumping every tenant. #}
+          <a href="{{ url_for('superadmin.saas_index', company_id=company.id) }}"
+             class="text-xs text-emerald-700 hover:underline mr-2">
+            راجع →
+          </a>
+        {% else %}
+          <span class="text-emerald-600">0</span>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{# ── Quotas usage card ─────────────────────────────────────────── #}
+{% if usage_cards %}
+<div class="card p-5 mb-4">
+  <h3 class="font-bold text-slate-900 mb-3">📊 استهلاك الحدود</h3>
+  <table class="data-table w-full text-sm">
+    <thead>
+      <tr>
+        <th class="text-right">المورد</th>
+        <th class="text-right">الاستخدام</th>
+        <th class="text-right">الحد</th>
+        <th class="text-right">النسبة</th>
+        <th class="text-right">النمط</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in usage_cards %}
+      <tr>
+        <td class="font-semibold">{{ row.label_ar }}</td>
+        <td class="font-mono">{{ row.current }}</td>
+        <td class="font-mono">
+          {% if row.unset %}
+            <span class="text-ink-200">— غير محدود —</span>
+          {% elif row.unlimited %}
+            <span class="text-ink-200">∞</span>
+          {% else %}
+            {{ row.included }}
+          {% endif %}
+        </td>
+        <td>
+          {% if row.pct is none %}
+            <span class="text-ink-200 text-xs">—</span>
+          {% else %}
+            <span class="badge
+              {% if row.color == 'red' %}badge-bad
+              {% elif row.color == 'amber' %}badge-neutral
+              {% else %}badge-ok{% endif %}">
+              {{ '%.0f'|format(row.pct) }}%
+            </span>
+          {% endif %}
+        </td>
+        <td>
+          {% if row.enforcement_mode %}
+          <span class="badge badge-neutral text-xs">{{ row.enforcement_mode }}</span>
+          {% else %}
+          <span class="text-ink-200 text-xs">—</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+{# ── AI usage card ─────────────────────────────────────────────── #}
+{% if ai_row %}
+<div class="card p-5 mb-4">
+  <div class="flex items-center justify-between mb-3">
+    <h3 class="font-bold text-slate-900">🤖 استهلاك الذكاء الاصطناعي</h3>
+    <a href="{{ url_for('superadmin.ai_usage') }}"
+       class="text-xs text-emerald-700 hover:underline">التقرير الكامل →</a>
+  </div>
+  <div class="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
+    <div>
+      <div class="text-xs text-ink-200">هذا الشهر</div>
+      <div class="font-mono">
+        {{ '{:,}'.format(ai_row.monthly_used) }}
+        {% if ai_row.monthly_unlimited %}
+          / <span class="text-ink-200">∞</span>
+        {% elif ai_row.monthly_limit %}
+          / {{ '{:,}'.format(ai_row.monthly_limit) }}
+        {% endif %}
+      </div>
+    </div>
+    <div>
+      <div class="text-xs text-ink-200">إجمالي المكالمات</div>
+      <div class="font-mono">{{ '{:,}'.format(ai_row.total_calls) }}</div>
+    </div>
+    <div>
+      <div class="text-xs text-ink-200">إدخال / إخراج</div>
+      <div class="font-mono text-xs">
+        {{ '{:,}'.format(ai_row.input_tokens) }} /
+        {{ '{:,}'.format(ai_row.output_tokens) }}
+      </div>
+    </div>
+    <div>
+      <div class="text-xs text-ink-200">تكلفة تقديرية (USD)</div>
+      <div class="font-mono">${{ '%.4f'|format(ai_row.est_cost_usd) }}</div>
+    </div>
+    <div class="col-span-2 md:col-span-4 text-xs text-ink-200">
+      آخر استخدام:
+      {% if ai_row.last_used_at %}
+        <span class="font-mono">{{ ai_row.last_used_at | company_dt('%Y-%m-%d %H:%M') }}</span>
+      {% else %}—{% endif %}
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{# ── Modules matrix card ───────────────────────────────────────── #}
+{% if modules %}
+<div class="card p-5 mb-4">
+  <div class="flex items-center justify-between mb-3">
+    <h3 class="font-bold text-slate-900">🧩 الوحدات الفعّالة</h3>
+    <a href="{{ url_for('superadmin.feature_flags_index') }}"
+       class="text-xs text-emerald-700 hover:underline">
+      إدارة المفاتيح العامة →
+    </a>
+  </div>
+  <table class="data-table w-full text-sm">
+    <thead>
+      <tr>
+        <th class="text-right">الوحدة</th>
+        <th class="text-right">في الباقة</th>
+        <th class="text-right">المفتاح العام</th>
+        <th class="text-right">الوضع الفعّال</th>
+        <th class="text-right">السبب (لو معطّلة)</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for m in modules %}
+      <tr>
+        <td class="font-semibold">{{ m.label_ar }}
+          <span class="text-[10px] text-ink-200 font-mono">({{ m.code }})</span>
+        </td>
+        <td>{{ '✅' if m.in_plan else '❌' }}</td>
+        <td>{{ '✅' if m.kill_switch_enabled else '🚫' }}</td>
+        <td>
+          <span class="badge
+            {% if m.effective %}badge-ok{% else %}badge-bad{% endif %}">
+            {{ 'مفعّل' if m.effective else 'معطّل' }}
+          </span>
+        </td>
+        <td class="text-xs text-ink-200">
+          {{ m.disabled_reason if m.disabled_reason else '' }}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p class="text-[11px] text-ink-200 mt-3">
+    الجدول للعرض فقط. تحكّم لكل نقطة نهاية على مستوى الباقة يتم من
+    <a href="{{ url_for('superadmin.plans_index') }}"
+       class="text-emerald-700 hover:underline">إدارة الباقات</a>.
+  </p>
+</div>
+{% endif %}
+
+{# ── Errors preview card ───────────────────────────────────────── #}
+{% if errors is not none %}
+<div class="card p-5 mb-4">
+  <div class="flex items-center justify-between mb-3">
+    <h3 class="font-bold text-slate-900">🛑 آخر الأخطاء ({{ errors|length }})</h3>
+    <a href="{{ url_for('superadmin.errors_for_company', company_id=company.id) }}"
+       class="text-xs text-emerald-700 hover:underline">
+      كل الأخطاء →
+    </a>
+  </div>
+  {% if errors %}
+  <table class="data-table w-full text-sm">
+    <thead>
+      <tr>
+        <th class="text-right">الوقت</th>
+        <th class="text-right">الحالة</th>
+        <th class="text-right">المسار</th>
+        <th class="text-right">الرسالة</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for e in errors %}
+      <tr>
+        <td class="font-mono text-xs">
+          {{ e.created_at | company_dt('%Y-%m-%d %H:%M') }}
+        </td>
+        <td>
+          <span class="badge
+            {% if e.status_code and e.status_code >= 500 %}badge-bad
+            {% else %}badge-neutral{% endif %}">
+            {{ e.status_code or '—' }}
+          </span>
+        </td>
+        <td class="font-mono text-xs">{{ e.method or '' }} {{ e.route or '—' }}</td>
+        <td class="text-xs text-ink-200">
+          {{ (e.message or '')[:120] }}{% if e.message and e.message|length > 120 %}…{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="text-sm text-ink-200">لا توجد أخطاء مسجّلة. 🎉</div>
+  {% endif %}
+</div>
+{% endif %}
+
+{# ── Owners chip strip ─────────────────────────────────────────── #}
+{% if owners is not none %}
+<div class="card p-4 mb-4">
+  <div class="flex items-center gap-2 flex-wrap">
+    <span class="text-sm font-semibold text-slate-900 ml-2">👑 المالكون:</span>
+    {% if owners %}
+      {% for o in owners %}
+      <span class="badge badge-neutral text-xs">
+        {{ o.full_name or o.email }}
+        <span class="text-ink-200 font-mono mr-1">· {{ o.email }}</span>
+      </span>
+      {% endfor %}
+    {% else %}
+      <span class="badge badge-bad text-xs">⚠️ لا يوجد مالك مسجّل لهذه الشركة</span>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+
 <div class="grid grid-cols-2 gap-4">
   <div class="card p-5">
-    <h3 class="font-bold text-white mb-3">👥 المستخدمون ({{ company_users|length }})</h3>
+    <h3 class="font-bold text-slate-900 mb-3">👥 المستخدمون ({{ company_users|length }})</h3>
     <table class="data-table">
       <thead><tr><th>الاسم</th><th>البريد</th><th>الدور</th><th></th></tr></thead>
       <tbody>
       {% for user, role in company_users %}
         <tr>
-          <td>{{ user.full_name }}</td>
+          {# MARSOUD-TKT-ADMIN-DIRECT-USER-LINK (2026-08-31) — name is
+             a link to /admin/users/<id> so support jumps straight to
+             the user profile without the pre-fix multi-page path
+             (companies → this page → nothing → back → users → find). #}
+          <td>
+            <a href="{{ url_for('superadmin.user_detail', user_id=user.id) }}"
+               class="font-semibold text-brand-600 hover:underline">{{ user.full_name }}</a>
+          </td>
           <td class="text-ink-200">{{ user.email }}</td>
           <td><span class="badge badge-neutral">{{ role or '—' }}</span></td>
           <td>
@@ -57,10 +458,84 @@
       {% endfor %}
       </tbody>
     </table>
+
+    {# MARSOUD-SUPERADMIN-LINK-USER-01 (Batch 7 Ticket 1,
+       2026-07-29) — add a user/email to this company. If the
+       email is an existing User, we insert directly (or update
+       the role if they were already linked). If it's a new
+       email, we mint an Invitation + send the accept email. #}
+    <div class="mt-4 p-3 bg-white/5 rounded border border-white/10">
+      <div class="text-sm font-semibold text-slate-900 mb-2">
+        ➕ ربط مستخدم جديد بالشركة
+      </div>
+      <form method="POST"
+            action="{{ url_for('superadmin.company_link_user', company_id=company.id) }}"
+            class="flex flex-wrap gap-2 items-end">
+        <div class="flex-1 min-w-[220px]">
+          <label class="block text-xs text-ink-200 mb-1">البريد الإلكتروني</label>
+          <input type="email" name="email" required dir="ltr"
+                 placeholder="user@example.com"
+                 class="input text-sm w-full">
+        </div>
+        <div>
+          <label class="block text-xs text-ink-200 mb-1">الدور</label>
+          <select name="role" class="select text-sm">
+            {% for r in linkable_roles %}
+            <option value="{{ r }}" {% if r == 'owner' %}selected{% endif %}>
+              {{ role_labels_ar.get(r, r) }}
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+        <button type="submit" class="btn btn-primary text-sm">ربط</button>
+      </form>
+      <p class="text-xs text-ink-200 mt-2">
+        لو الإيميل موجود يتربط فوراً؛ لو جديد نبعت له دعوة على البريد.
+      </p>
+    </div>
+  </div>
+
+  {# MARSOUD-K — super-admin deletion controls. #}
+  <div class="card p-5 border-rose-500/30">
+    {% if company.deleted_at %}
+    <h3 class="font-bold text-amber-300 mb-3">🗂 شركة محذوفة</h3>
+    <div class="text-sm text-ink-200 space-y-1 mb-3">
+      <div>📅 محذوفة في:
+        <span class="font-mono">{{ company.deleted_at | company_dt('%Y-%m-%d %H:%M') }}</span>
+      </div>
+      <div>💬 السبب: <span class="text-slate-900">{{ company.deletion_reason or '—' }}</span></div>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <form method="POST" action="{{ url_for('superadmin.company_restore', company_id=company.id) }}"
+            onsubmit="return confirm('استعادة الشركة {{ company.name }}؟');">
+        <button type="submit" class="btn-secondary text-sm">↩ استعادة</button>
+      </form>
+      <form method="POST" action="{{ url_for('superadmin.company_delete', company_id=company.id) }}"
+            onsubmit="return confirm('حذف نهائي بدون استرجاع لـ {{ company.name }}!') && prompt('اكتب OK للتأكيد:') === 'OK';"
+            class="inline-flex items-center gap-2">
+        <input type="hidden" name="confirm_permanent" value="1">
+        <input type="text" name="reason" placeholder="سبب الحذف النهائي"
+               class="input text-xs w-48" required>
+        <button type="submit" class="btn-danger text-sm">⛔ حذف نهائي</button>
+      </form>
+    </div>
+    {% else %}
+    <h3 class="font-bold text-slate-900 mb-3">🗑 حذف الشركة</h3>
+    <p class="text-xs text-ink-200 mb-3">
+      الحذف الافتراضي soft delete — قابل للاستعادة. للحذف النهائي اكتب السبب وضغط على زر "حذف نهائي".
+    </p>
+    <form method="POST" action="{{ url_for('superadmin.company_delete', company_id=company.id) }}"
+          onsubmit="return confirm('حذف الشركة {{ company.name }}؟ (Soft delete — قابل للاستعادة)');"
+          class="flex gap-2">
+      <input type="text" name="reason" placeholder="سبب الحذف"
+             class="input text-xs flex-1" required>
+      <button type="submit" class="btn-danger text-sm">🗑 حذف (قابل للاستعادة)</button>
+    </form>
+    {% endif %}
   </div>
 
   <div class="card p-5">
-    <h3 class="font-bold text-white mb-3">📜 آخر النشاطات على هذه الشركة</h3>
+    <h3 class="font-bold text-slate-900 mb-3">📜 آخر النشاطات على هذه الشركة</h3>
     {% if recent_activity %}
     <table class="data-table">
       <thead><tr><th>الإجراء</th><th>الفاعل</th><th>الوقت</th></tr></thead>
@@ -69,7 +544,7 @@
         <tr>
           <td><span class="badge badge-neutral">{{ r.action }}</span></td>
           <td class="text-ink-200">{{ r.actor.email if r.actor else '—' }}</td>
-          <td class="font-mono text-xs">{{ r.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+          <td class="font-mono text-xs">{{ r.created_at | company_dt('%Y-%m-%d %H:%M') }}</td>
         </tr>
       {% endfor %}
       </tbody>

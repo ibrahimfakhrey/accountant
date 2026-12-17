@@ -1,31 +1,56 @@
 {% extends "base.html" %}
+{% import '_macros.html' as ui %}
 {% block page_title %}فواتير الموردين والمصروفات{% endblock %}
 {% block content %}
 
-<div class="grid grid-cols-4 gap-3 mb-4">
-  <div class="card p-4">
-    <div class="text-xs text-slate-500 mb-1">عدد الفواتير</div>
-    <div class="text-2xl font-bold text-navy-900">{{ totals.count }}</div>
-  </div>
-  <div class="card p-4">
-    <div class="text-xs text-slate-500 mb-1">إجمالي المشتريات</div>
-    <div class="text-2xl font-bold text-navy-900 font-mono">{{ "%.2f"|format(totals.invoiced) }}</div>
-  </div>
-  <div class="card p-4 bg-emerald-50/50 border-emerald-100">
-    <div class="text-xs text-emerald-700 mb-1">إجمالي المدفوع</div>
-    <div class="text-2xl font-bold text-emerald-700 font-mono">{{ "%.2f"|format(totals.paid) }}</div>
-  </div>
-  <div class="card p-4 bg-amber-50/50 border-amber-100">
-    <div class="text-xs text-amber-700 mb-1">المستحق للموردين</div>
-    <div class="text-2xl font-bold text-amber-700 font-mono">{{ "%.2f"|format(totals.outstanding) }}</div>
-  </div>
+{# MARSOUD-VBILL-CURRENCY-DISPLAY (2026-08-17) — KPI tiles now
+   render the company's base currency label. The tile aggregates
+   bills that may be in different currencies, so we show the
+   base currency (unchanged behaviour) explicitly instead of an
+   ambiguous bare number. Per-bill currency shows on the rows. #}
+{# MARSOUD-TKT-P0-05-MACROS (2026-08-28) — was 4 hand-rolled `.card p-4`
+   tiles; now the shared stat_tile macro. Same tone semantics as
+   invoices/index.html (positive=success, attention=warning). #}
+{% set base_cur = active_company.base_currency %}
+<div class="lk-kpis mb-4">
+  {{ ui.stat_tile("عدد الفواتير", totals.count, value_class="") }}
+  {{ ui.stat_tile("إجمالي المشتريات", totals.invoiced|amount_ar(base_cur)) }}
+  {{ ui.stat_tile("إجمالي المدفوع", totals.paid|amount_ar(base_cur), tone="success") }}
+  {{ ui.stat_tile("المستحق للموردين", totals.outstanding|amount_ar(base_cur), tone="warning") }}
 </div>
 
-<div class="card p-6">
-  <form method="GET" class="flex items-end gap-3 mb-5">
-    <div class="flex-1">
+<div class="card p-6 min-w-0">
+  {# MARSOUD-VBILL-SUBCAT-DISPLAY-FILTER (Abdelhamid 2026-07-16) —
+     vendor + sub-category filters + a JS hook that re-fetches the
+     vendor's sub-category list when the vendor dropdown changes.
+     Both selects are optional; picking sub-cat without a vendor is
+     allowed (returns cross-vendor bills that carry that sub-cat). #}
+  <form method="GET" class="flex flex-wrap items-end gap-3 mb-5">
+    <div class="flex-1 min-w-[220px]">
       <label class="block text-xs font-semibold text-slate-700 mb-1">بحث (رقم / مورد / رقم فاتورة المورد)</label>
       <input type="text" name="search" value="{{ request.args.get('search', '') }}" class="input text-sm">
+    </div>
+    <div>
+      <label class="block text-xs font-semibold text-slate-700 mb-1">المورد</label>
+      <select name="vendor" id="filter-vendor" class="select text-sm"
+              onchange="_refreshSubCatOptions(this)">
+        <option value="">كل الموردين</option>
+        {% for v in vendors %}
+        <option value="{{ v.id }}" data-hid="{{ v.id | hid }}" {% if vendor_filter == v.id|string %}selected{% endif %}>{{ v.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label class="block text-xs font-semibold text-slate-700 mb-1">🏷 التصنيف الفرعي</label>
+      <select name="sub_category" id="filter-subcat" class="select text-sm">
+        <option value="">كل التصنيفات</option>
+        {% for sc in sub_categories %}
+        <option value="{{ sc.id }}" data-vendor="{{ sc.vendor_id }}" data-vendor-hid="{{ sc.vendor_id | hid }}"
+                {% if sub_category_filter == sc.id|string %}selected{% endif %}>
+          {{ sc.name }}
+        </option>
+        {% endfor %}
+      </select>
     </div>
     <div>
       <label class="block text-xs font-semibold text-slate-700 mb-1">من تاريخ</label>
@@ -42,43 +67,303 @@
         {% for s in statuses %}<option value="{{ s.name }}" {% if request.args.get('status') == s.name %}selected{% endif %}>{{ s.value }}</option>{% endfor %}
       </select>
     </div>
+    {# MARSOUD-VBILL-REFUND-STATUS — deleted bills stay on the list
+       (marked with a 🗑️ badge + strikethrough) instead of vanishing.
+       Same control customer invoices got in MARSOUD-VOIDED-VISIBLE.
+       Financial totals above already exclude them. #}
+    <div>
+      <label class="block text-xs font-semibold text-slate-700 mb-1">العرض</label>
+      <select name="deleted_filter" class="select text-sm">
+        <option value="all" {% if deleted_filter == 'all' %}selected{% endif %}>الكل (بما فيها المحذوفة)</option>
+        <option value="active" {% if deleted_filter == 'active' %}selected{% endif %}>النشطة فقط</option>
+        <option value="deleted" {% if deleted_filter == 'deleted' %}selected{% endif %}>المحذوفة فقط</option>
+      </select>
+    </div>
     <button type="submit" class="btn-primary text-sm">تطبيق</button>
     {% if request.args %}<a href="{{ url_for('vendor_bills.index') }}" class="text-sm text-slate-500 hover:text-red-600">مسح</a>{% endif %}
     <div class="flex-grow"></div>
+    {# MARSOUD-PERMISSION-BOUNCE (2026-08-24) — ungated; the route needs
+       vendor_bills.create. Reported for viewer, which can read the list. #}
+    {% if can_access_endpoint('vendor_bills.new') %}
     <a href="{{ url_for('vendor_bills.new') }}" class="btn-primary">+ فاتورة مورد جديدة</a>
+    {% endif %}
   </form>
+  <script>
+  // When the vendor filter changes, refresh the sub-category options
+  // via the existing /vendors/<id>/sub-categories.json endpoint so
+  // the picker only shows the categories of the selected vendor.
+  async function _refreshSubCatOptions(vendorSel) {
+    const scSel = document.getElementById('filter-subcat');
+    const vid = vendorSel.value;
+    // Preserve current selection if it's still valid after the swap.
+    const previous = scSel.value;
+    scSel.innerHTML = '<option value="">كل التصنيفات</option>';
+    if (!vid) return;
+    try {
+      const vhid = vendorSel.options[vendorSel.selectedIndex]?.dataset?.hid || vid;
+      const res = await fetch(`/vendors/${vhid}/sub-categories.json`);
+      const list = await res.json();
+      for (const c of list) {
+        const opt = document.createElement('option');
+        opt.value = c.id; opt.textContent = c.name;
+        scSel.appendChild(opt);
+      }
+      if (previous && list.some(c => String(c.id) === previous)) {
+        scSel.value = previous;
+      }
+    } catch (_) { /* silent */ }
+  }
+  </script>
 
-  <table class="data-table">
-    <thead><tr><th>الرقم</th><th>المورد</th><th>الوصف</th><th>النوع</th><th>الحساب</th><th>تاريخ الفاتورة</th><th>الاستحقاق</th><th>الدفع</th><th class="text-left">الإجمالي</th><th class="text-left">المتبقي</th><th>الحالة</th><th></th></tr></thead>
+  <div class="overflow-x-auto w-full">
+  <table class="data-table w-full" data-listkit>
+    <thead><tr class="whitespace-nowrap"><th>الرقم</th><th>المورد</th><th>الوصف</th><th>تاريخ الفاتورة</th><th>الاستحقاق</th><th class="text-left">الإجمالي</th><th class="text-left">المتبقي</th><th>الحالة</th><th></th></tr></thead>
     <tbody>
-      {% set lt_colors = {'EXPENSE':'bg-red-50 text-red-700','FIXED_ASSET':'bg-blue-50 text-blue-700','INVENTORY':'bg-emerald-50 text-emerald-700'} %}
-      {% set lt_labels = {'EXPENSE':'مصروف','FIXED_ASSET':'أصل ثابت','INVENTORY':'مخزون'} %}
+      {# MARSOUD-TKT-P0-05-MACROS (2026-08-28) — retired both `sl`
+         (Arabic labels) and `sc` (badge classes) inline dicts; the
+         shared status_badge macro carries the canonical
+         invoice-vs-bill label mapping in one place now. #}
       {% for b in bills %}
-      {% set sc = {'DRAFT':'badge-draft','POSTED':'badge-sent','PARTIALLY_PAID':'badge-partial','PAID':'badge-paid','OVERDUE':'badge-overdue','CANCELLED':'badge-cancelled'} %}
-      <tr>
-        <td class="font-mono font-semibold text-navy-900">{{ b.number }}</td>
-        <td>{{ b.vendor.name if b.vendor else '—' }}</td>
+      {# MARSOUD-VBILL-REFUND-STATUS — deleted rows stay in the list but
+         are visually muted so they're not confused with live bills.
+         Financial totals already exclude them. Keyed on deleted_at
+         rather than the status because a soft-deleted DRAFT keeps its
+         DRAFT status. #}
+      <tr{% if b.deleted_at %} class="opacity-60 bg-slate-50/60"{% endif %}>
+        <td class="font-mono font-semibold text-navy-900 whitespace-nowrap {% if b.deleted_at %}line-through decoration-rose-400{% endif %}">{{ b.number }}</td>
+        <td class="{% if b.deleted_at %}line-through decoration-rose-400 text-slate-500{% endif %}">{{ b.vendor.name if b.vendor else '—' }}</td>
         <td class="text-sm">
-          {% for it in b.items %}<div class="truncate max-w-[14rem]" title="{{ it.description }}">{{ it.description }}</div>{% else %}<span class="text-slate-400">—</span>{% endfor %}
+          {# MARSOUD-VBILL-SUBCAT-DISPLAY-FILTER — sub-cat pill next
+             to the description so it's scannable from the list. #}
+          {% for it in b.items %}
+          <div class="mb-1">
+            <div class="truncate max-w-[16rem]" title="{{ it.description }}">{{ it.description }}</div>
+            {% if it.sub_category %}
+            <span class="badge badge-partial text-[10px]">🏷 {{ it.sub_category.name }}</span>
+            {% endif %}
+          </div>
+          {% else %}<span class="text-slate-400">—</span>{% endfor %}
         </td>
-        <td class="text-xs">
-          {% for it in b.items %}<div class="mb-0.5"><span class="badge {{ lt_colors.get(it.line_type.value, 'bg-slate-100') }}">{{ lt_labels.get(it.line_type.value, it.line_type.value) }}</span></div>{% else %}<span class="text-slate-400">—</span>{% endfor %}
+        {# MARSOUD-VBILL-STATUS-VISIBILITY (2026-08-17) — TKT-D.
+           Was `b.status.value == 'OVERDUE'`, which meant a POSTED
+           bill past its due date showed neutral until the daily
+           cron flipped it. `bucket_by_id[b.id]` computes the
+           real bucket per-request. #}
+        {% set bkt = bucket_by_id.get(b.id, 'draft') %}
+        <td class="text-sm whitespace-nowrap">{{ b.issue_date.isoformat() }}</td>
+        <td class="text-sm whitespace-nowrap {% if bkt == 'overdue' and not b.deleted_at %}text-red-600 font-semibold{% elif bkt == 'due_today' and not b.deleted_at %}text-amber-600 font-semibold{% endif %}">{{ b.due_date.isoformat() }}</td>
+        <td class="text-left font-mono font-semibold {% if b.deleted_at %}line-through decoration-rose-400 text-slate-400{% endif %}">{{ b.total|amount_ar(b.currency) }}</td>
+        <td class="text-left font-mono {% if b.deleted_at %}line-through decoration-rose-400 text-slate-400{% elif b.balance > 0 %}text-amber-600{% else %}text-emerald-600{% endif %}">{{ b.balance|amount_ar(b.currency) }}</td>
+        <td>
+          {% if b.deleted_at %}
+          <span class="badge badge-cancelled" title="محذوفة — لا تدخل في أي حسابات مالية">🗑️ محذوفة</span>
+          {% else %}
+          {{ ui.status_badge(b.status.value, kind='bill') }}
+          {% endif %}
         </td>
-        <td class="text-xs">
-          {% for it in b.items %}<div class="truncate max-w-[12rem]" title="{{ it.account.code }} — {{ it.account.name_ar or it.account.name }}"><span class="font-mono text-slate-400">{{ it.account.code }}</span> {{ it.account.name_ar or it.account.name }}</div>{% else %}<span class="text-slate-400">—</span>{% endfor %}
-        </td>
-        <td class="text-sm">{{ b.issue_date.isoformat() }}</td>
-        <td class="text-sm {% if b.status.value == 'OVERDUE' %}text-red-600 font-semibold{% endif %}">{{ b.due_date.isoformat() }}</td>
-        <td class="text-xs">{{ b.payment_method.value }}</td>
-        <td class="text-left font-mono font-semibold">{{ "%.2f"|format(b.total) }}</td>
-        <td class="text-left font-mono {% if b.balance > 0 %}text-amber-600{% else %}text-emerald-600{% endif %}">{{ "%.2f"|format(b.balance) }}</td>
-        <td><span class="badge {{ sc.get(b.status.value, 'badge-draft') }}">{{ b.status.value }}</span></td>
         <td><a href="{{ url_for('vendor_bills.view', bill_id=b.id) }}" class="text-brand-600 hover:underline text-sm">عرض</a></td>
       </tr>
       {% else %}
-      <tr><td colspan="12" class="text-center text-slate-400 py-8">لا توجد فواتير موردين</td></tr>
+      {# MARSOUD-TKT-P0-05-MACROS (2026-08-28) — hand-rolled empty-state
+         div collapsed to the shared macro. #}
+      <tr><td colspan="9" style="padding:0">
+        {{ ui.empty_state("لا توجد فواتير موردين", sub="أضف أول فاتورة مورد لتبدأ.", icon="📥") }}
+      </td></tr>
       {% endfor %}
     </tbody>
   </table>
+  </div>
 </div>
+{# MARSOUD-LISTKIT-P85 #}
+<style>
+  .lk-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;}
+  @media (min-width:768px){ .lk-kpis{grid-template-columns:repeat(4,minmax(0,1fr));} }
+  .lk-bar{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;margin:0 0 .6rem;}
+  .lk-search{position:relative;flex:1 1 220px;max-width:380px;}
+  .lk-search input{width:100%;padding-inline-start:2rem;}
+  .lk-search .lk-ico{position:absolute;inset-inline-start:.65rem;top:50%;transform:translateY(-50%);color:#94a3b8;pointer-events:none;font-size:.85rem;}
+  .lk-count{font-size:.8125rem;color:#64748b;margin-inline-start:auto;}
+  .lk-size{font-size:.8125rem;padding:.35rem .5rem;border:1px solid #E2E8F0;border-radius:8px;background:#fff;color:#334155;font-family:inherit;}
+  .lk-pager{display:flex;align-items:center;justify-content:center;gap:.3rem;flex-wrap:wrap;margin:.75rem 0 0;}
+  .lk-pager button{min-width:2rem;padding:.3rem .6rem;border:1px solid #E2E8F0;background:#fff;border-radius:8px;font-size:.8125rem;color:#334155;cursor:pointer;font-family:inherit;}
+  .lk-pager button:hover:not([disabled]){border-color:#10b981;color:#047857;}
+  .lk-pager button[aria-current="page"]{background:#047857;border-color:#047857;color:#fff;}
+  .lk-pager button[disabled]{opacity:.45;cursor:default;}
+  .lk-pager .lk-gap{color:#94a3b8;padding:0 .2rem;}
+  table[data-listkit] th.lk-sortable{cursor:pointer;user-select:none;white-space:nowrap;}
+  table[data-listkit] th.lk-sortable:hover{color:#047857;}
+  table[data-listkit] th.lk-sortable::after{content:"\2195";font-size:.7rem;opacity:.35;margin-inline-start:.3rem;}
+  table[data-listkit] th[aria-sort="ascending"]::after{content:"\25B2";opacity:.9;color:#047857;}
+  table[data-listkit] th[aria-sort="descending"]::after{content:"\25BC";opacity:.9;color:#047857;}
+  table[data-listkit] th.lk-sortable:focus-visible{outline:2px solid #10b981;outline-offset:-2px;}
+  .lk-note{display:none;font-size:.75rem;color:#92400e;background:#FFFBEB;border:1px solid #FDE68A;border-radius:8px;padding:.35rem .6rem;margin:.5rem 0 0;}
+  .lk-nomatch{display:none;text-align:center;color:#64748b;padding:1.5rem 1rem;font-size:.875rem;}
+  .lk-presets{display:flex;gap:.4rem;flex-wrap:wrap;align-items:center;margin:-.9rem 0 1rem;}
+  .lk-presets .lk-p-lbl{font-size:.75rem;color:#64748b;}
+  .lk-presets button{border:1px solid #E2E8F0;background:#fff;color:#475569;border-radius:999px;padding:.2rem .7rem;font-size:.75rem;cursor:pointer;font-family:inherit;}
+  .lk-presets button:hover{border-color:#10b981;color:#047857;}
+  table[data-listkit] tr[hidden]{display:none !important;}
+  @media print{ .lk-bar,.lk-pager,.lk-presets,.lk-note,.lk-nomatch{display:none !important;} }
+</style>
+<script>
+(function () {
+  if (window.__lkInit) return; window.__lkInit = true;
+  var SIZES = [25, 50, 100, 0];
+  var KEY = 'lk.pagesize';
+  function norm(s) {
+    return (s || '').toLowerCase()
+      .replace(/[ً-ْـ]/g, '')
+      .replace(/[أإآ]/g, 'ا')
+      .replace(/ة/g, 'ه')
+      .replace(/ى/g, 'ي');
+  }
+  function txt(el) { return (el.textContent || '').replace(/\s+/g, ' ').trim(); }
+  function digits(s) { return s.replace(/[٠-٩]/g, function (d) { return String(d.charCodeAt(0) - 1632); }); }
+  var NUM = /^[-+]?\d[\d,٬]*(\.\d+)?\s*(%|[A-Za-z؀-ۿ.]{0,6})?$/;
+  function isNum(s) { return NUM.test(digits(s)); }
+  function toNum(s) { return parseFloat(digits(s).replace(/[,٬]/g, '').match(/[-+]?\d+(\.\d+)?/)[0]); }
+  function getSize() { try { var v = parseInt(localStorage.getItem(KEY), 10); if (SIZES.indexOf(v) !== -1) return v; } catch (e) {} return 50; }
+  function putSize(v) { try { localStorage.setItem(KEY, String(v)); } catch (e) {} }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+
+  function init(table) {
+    var tbody = table.tBodies[0];
+    if (!tbody) return;
+    var all = [].slice.call(tbody.rows);
+    var rows = [], statics = [];
+    all.forEach(function (r) {
+      if (r.querySelector('td[colspan],th[colspan]') || r.hasAttribute('data-lk-static')) statics.push(r); else rows.push(r);
+    });
+    if (rows.length < 2) return;
+    var hasTotals = statics.length > 0;
+    rows.forEach(function (r, i) { r._i = i; r._t = norm(txt(r)); });
+    var state = { q: '', col: -1, dir: 1, page: 1, size: getSize() };
+    var order = rows.slice();
+
+    var anchor = table.closest('.table-scroll') || table;
+    var bar = el('div', 'lk-bar'), pager = el('div', 'lk-pager'), note = el('div', 'lk-note'), nomatch = el('div', 'lk-nomatch', 'مفيش نتايج مطابقة للبحث.');
+    note.textContent = 'الإجماليات في آخر الجدول بتخص كل الصفوف، مش اللي ظاهر بعد البحث.';
+    var input = null;
+    if (rows.length >= 8) {
+      var sw = el('div', 'lk-search'); sw.appendChild(el('span', 'lk-ico', '🔎'));
+      input = el('input', 'input text-sm'); input.type = 'search'; input.placeholder = 'بحث سريع في الجدول…'; input.setAttribute('aria-label', 'بحث سريع في الجدول'); input.autocomplete = 'off';
+      sw.appendChild(input); bar.appendChild(sw);
+    }
+    var count = el('span', 'lk-count'); bar.appendChild(count);
+    var sel = el('select', 'lk-size'); sel.setAttribute('aria-label', 'عدد الصفوف في الصفحة');
+    SIZES.forEach(function (n) { var o = el('option', '', n ? n + ' صف' : 'الكل'); o.value = n; if (n === state.size) o.selected = true; sel.appendChild(o); });
+    if (rows.length > SIZES[0]) bar.appendChild(sel);
+    anchor.parentNode.insertBefore(bar, anchor);
+    anchor.parentNode.insertBefore(nomatch, anchor.nextSibling);
+    anchor.parentNode.insertBefore(pager, nomatch.nextSibling);
+    if (hasTotals) anchor.parentNode.insertBefore(note, anchor);
+
+    // sortable headers
+    var ths = table.tHead ? [].slice.call(table.tHead.rows[table.tHead.rows.length - 1].cells) : [];
+    ths.forEach(function (th, idx) {
+      if (!txt(th) || th.hasAttribute('data-lk-nosort')) return;
+      var cells = rows.map(function (r) { return r.cells[idx] ? txt(r.cells[idx]) : ''; }).filter(Boolean);
+      if (!cells.length) return;
+      var numeric = cells.filter(isNum).length >= cells.length * 0.8;
+      th.classList.add('lk-sortable'); th.tabIndex = 0; th.setAttribute('role', 'button');
+      function go() {
+        state.dir = (state.col === idx) ? -state.dir : 1; state.col = idx;
+        ths.forEach(function (x) { x.removeAttribute('aria-sort'); });
+        th.setAttribute('aria-sort', state.dir === 1 ? 'ascending' : 'descending');
+        var key = function (r) { var c = r.cells[idx] ? txt(r.cells[idx]) : ''; return numeric ? (isNum(c) ? toNum(c) : -Infinity) : c; };
+        order = rows.slice().sort(function (a, b) {
+          var x = key(a), y = key(b), d;
+          if (numeric) d = x - y; else d = String(x).localeCompare(String(y), 'ar', { numeric: true });
+          return (d * state.dir) || (a._i - b._i);
+        });
+        state.page = 1; render();
+      }
+      th.addEventListener('click', go);
+      th.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
+    });
+
+    function pageBtn(label, page, opts) {
+      var b = el('button', '', label); b.type = 'button';
+      if (opts && opts.disabled) b.disabled = true;
+      if (opts && opts.current) b.setAttribute('aria-current', 'page');
+      b.addEventListener('click', function () { state.page = page; render(); table.scrollIntoView({ block: 'nearest' }); });
+      return b;
+    }
+    function render(showAll) {
+      var q = state.q;
+      var match = order.filter(function (r) { return !q || r._t.indexOf(q) !== -1; });
+      var size = showAll ? 0 : state.size;
+      var pages = size ? Math.max(1, Math.ceil(match.length / size)) : 1;
+      if (state.page > pages) state.page = pages;
+      var from = size ? (state.page - 1) * size : 0, to = size ? from + size : match.length;
+      var visible = {}; match.slice(from, to).forEach(function (r) { visible[r._i] = true; });
+      var frag = document.createDocumentFragment();
+      order.forEach(function (r) { r.hidden = !visible[r._i]; frag.appendChild(r); });
+      statics.forEach(function (r) { frag.appendChild(r); });
+      tbody.appendChild(frag);
+      count.textContent = match.length === rows.length
+        ? (rows.length + ' صف')
+        : ('عرض ' + match.length + ' من ' + rows.length);
+      if (size && match.length) count.textContent += ' · ' + (from + 1) + '–' + Math.min(to, match.length);
+      nomatch.style.display = match.length ? 'none' : 'block';
+      note.style.display = (hasTotals && q) ? 'block' : 'none';
+      pager.textContent = '';
+      if (pages > 1) {
+        pager.appendChild(pageBtn('السابق', state.page - 1, { disabled: state.page === 1 }));
+        var last = 0;
+        for (var p = 1; p <= pages; p++) {
+          if (p === 1 || p === pages || Math.abs(p - state.page) <= 1) {
+            if (last && p - last > 1) pager.appendChild(el('span', 'lk-gap', '…'));
+            pager.appendChild(pageBtn(String(p), p, { current: p === state.page })); last = p;
+          }
+        }
+        pager.appendChild(pageBtn('التالي', state.page + 1, { disabled: state.page === pages }));
+      }
+    }
+    if (input) {
+      var t = null;
+      input.addEventListener('input', function () {
+        clearTimeout(t); t = setTimeout(function () { state.q = norm(input.value.trim()); state.page = 1; render(); }, 120);
+      });
+    }
+    sel.addEventListener('change', function () { state.size = parseInt(sel.value, 10); putSize(state.size); state.page = 1; render(); });
+    window.addEventListener('beforeprint', function () { render(true); });
+    window.addEventListener('afterprint', function () { render(); });
+    render();
+  }
+
+  // quick date presets for any filter form that has a from/to date pair
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function iso(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function presets(form) {
+    var pairs = [['start_date', 'end_date'], ['date_from', 'date_to']], a = null, b = null;
+    pairs.forEach(function (p) {
+      var x = form.querySelector('input[type="date"][name="' + p[0] + '"]'), y = form.querySelector('input[type="date"][name="' + p[1] + '"]');
+      if (x && y && !a) { a = x; b = y; }
+    });
+    if (!a) return;
+    var now = new Date(), y0 = now.getFullYear(), m0 = now.getMonth();
+    var opts = [
+      ['هذا الشهر', new Date(y0, m0, 1), now],
+      ['الشهر الماضي', new Date(y0, m0 - 1, 1), new Date(y0, m0, 0)],
+      ['آخر 30 يوم', new Date(y0, m0, now.getDate() - 30), now],
+      ['آخر 3 شهور', new Date(y0, m0 - 3, now.getDate()), now],
+      ['هذه السنة', new Date(y0, 0, 1), now]
+    ];
+    var box = el('div', 'lk-presets'); box.appendChild(el('span', 'lk-p-lbl', 'فترة سريعة:'));
+    opts.forEach(function (o) {
+      var btn = el('button', '', o[0]); btn.type = 'button';
+      btn.addEventListener('click', function () { a.value = iso(o[1]); b.value = iso(o[2]); form.submit(); });
+      box.appendChild(btn);
+    });
+    form.parentNode.insertBefore(box, form.nextSibling);
+  }
+
+  function boot() {
+    [].slice.call(document.querySelectorAll('table[data-listkit]')).forEach(init);
+    [].slice.call(document.querySelectorAll('form[method="GET"], form[method="get"]')).forEach(presets);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+})();
+</script>
 {% endblock %}

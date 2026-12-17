@@ -1,62 +1,740 @@
 {% extends "base.html" %}
+{% import "_rich_text_editor.html" as rte %}
 {% block page_title %}{% if task %}تعديل مهمة{% else %}مهمة جديدة{% endif %}{% endblock %}
 {% block content %}
-<div class="card p-6 max-w-3xl">
-  <form method="POST" class="space-y-4">
-    <div>
-      <label class="block text-sm font-semibold text-slate-700 mb-2">العنوان</label>
-      <input type="text" name="title" required value="{{ task.title if task else '' }}" class="input">
+{{ rte.assets() }}
+{# MARSOUD-TASKFORM-P49 (2026-11-13) — visual redesign of the create/edit task
+   form. Every field name / id the route and the other scripts rely on is
+   unchanged (title, description, parent_task_id, project_id, assignee_ids,
+   priority, milestone_id, deadline, notes, schedule_mode, schedule_start_date,
+   schedule_end_date, attachments, return_to). All new behaviour is JS
+   progressive enhancement: with JS off the form still posts normally. #}
+<style>
+.tf{max-width:56rem}
+.tf-copy{border:1px solid rgba(16,185,129,.45);background:rgba(16,185,129,.09);color:#047857;border-radius:12px;padding:.7rem 1rem;margin-bottom:1rem;font-size:.85rem;font-weight:600;line-height:1.7}
+.tf-tpl{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem;margin-bottom:1rem;font-size:.85rem;font-weight:600}
+.tf-tpl select{max-width:22rem;min-width:12rem}
+.tf-hero{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem;margin-bottom:1rem}
+.tf-hero h1{font-size:1.25rem;font-weight:800;margin:0}
+.tf-ready{display:flex;flex-wrap:wrap;gap:.4rem}
+.tf-ready span{font-size:.72rem;font-weight:600;padding:.2rem .6rem;border-radius:999px;background:rgba(100,116,139,.12);color:#64748b;transition:all .15s}
+.tf-ready span.on{background:rgba(16,185,129,.16);color:#047857}
+.tf-ready span.on:before{content:"\2713\00a0"}
+.tf-sec{border:1px solid rgba(148,163,184,.35);border-radius:14px;padding:1.1rem 1.25rem;margin-bottom:1rem}
+.tf-sec-h{display:flex;align-items:center;gap:.6rem;margin-bottom:.9rem}
+.tf-num{width:1.6rem;height:1.6rem;border-radius:50%;background:#10b981;color:#fff;font-size:.8rem;font-weight:800;display:flex;align-items:center;justify-content:center;flex:none}
+.tf-sec-h h2{font-size:.95rem;font-weight:800;margin:0}
+.tf-sec-h small{color:#64748b;font-size:.75rem}
+.tf-lbl{display:block;font-size:.85rem;font-weight:700;margin-bottom:.4rem}
+.tf-lbl em{font-style:normal;font-weight:500;color:#94a3b8;font-size:.75rem}
+.tf-hint{font-size:.72rem;color:#64748b;margin-top:.3rem}
+.tf-row{display:flex;justify-content:space-between;align-items:center;gap:.5rem}
+.tf-count{font-size:.72rem;color:#94a3b8;font-variant-numeric:tabular-nums}
+.tf-count.warn{color:#d97706}
+.tf-title{font-size:1.05rem;font-weight:700;padding:.7rem .85rem}
+.tf-grid2{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+.tf-grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem}
+/* MARSOUD-TASK-P74 - rich editor: RTL-safe header/size/font pickers */
+.ql-toolbar.ql-snow .ql-picker.ql-header,.ql-toolbar.ql-snow .ql-picker.ql-size,.ql-toolbar.ql-snow .ql-picker.ql-font{width:auto;min-width:108px}
+.ql-toolbar.ql-snow .ql-picker.ql-header .ql-picker-label,.ql-toolbar.ql-snow .ql-picker.ql-size .ql-picker-label,.ql-toolbar.ql-snow .ql-picker.ql-font .ql-picker-label{display:flex;align-items:center;padding:0 10px 0 26px !important;border-radius:8px;direction:rtl;text-align:right;white-space:nowrap}
+.ql-toolbar.ql-snow .ql-picker.ql-header .ql-picker-label::before,.ql-toolbar.ql-snow .ql-picker.ql-size .ql-picker-label::before,.ql-toolbar.ql-snow .ql-picker.ql-font .ql-picker-label::before{line-height:24px;font-size:13px;font-weight:600}
+.ql-toolbar.ql-snow .ql-picker.ql-header .ql-picker-label svg,.ql-toolbar.ql-snow .ql-picker.ql-size .ql-picker-label svg,.ql-toolbar.ql-snow .ql-picker.ql-font .ql-picker-label svg{right:auto !important;left:4px !important}
+.ql-toolbar.ql-snow .ql-picker.ql-header .ql-picker-label:hover,.ql-toolbar.ql-snow .ql-picker.ql-header.ql-expanded .ql-picker-label{background:rgba(100,116,139,.1)}
+.ql-toolbar.ql-snow .ql-picker.ql-header .ql-picker-options,.ql-toolbar.ql-snow .ql-picker.ql-size .ql-picker-options,.ql-toolbar.ql-snow .ql-picker.ql-font .ql-picker-options{direction:rtl;text-align:right;border-radius:10px;padding:6px;min-width:150px}
+.ql-toolbar.ql-snow .ql-picker-options .ql-picker-item{padding:3px 8px;border-radius:6px;padding-inline-end:8px}
+.ql-toolbar.ql-snow .ql-picker-options .ql-picker-item:hover{background:rgba(16,185,129,.12)}
+/* MARSOUD-TASK-P73 quick-create modal + schedule extras */
+.p73-ov{position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;padding:16px}
+.p73-box{width:100%;max-width:460px;max-height:92vh;overflow:auto;background:#fff;border-radius:18px;box-shadow:0 20px 60px rgba(15,23,42,.35);padding:20px}
+.p73-h{font-size:16px;font-weight:800;margin-bottom:14px;color:#0f172a}
+.p73-b{display:grid;gap:12px}
+.p73-b label{display:block;font-size:12.5px;font-weight:700;color:#334155;margin-bottom:4px}
+.p73-b input,.p73-b select{width:100%;}
+.p73-2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.p73-err{margin-top:12px;padding:8px 12px;border-radius:10px;background:#fef2f2;color:#b91c1c;font-size:12.5px;font-weight:600}
+.p73-f{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+.p73-toast{position:fixed;bottom:22px;inset-inline-start:22px;z-index:10000;background:#0f172a;color:#fff;padding:10px 16px;border-radius:12px;font-size:13px;font-weight:600;box-shadow:0 10px 30px rgba(15,23,42,.3)}
+.p73-sx{margin-top:.9rem;padding-top:.9rem;border-top:1px dashed #cbd5e1}
+.p73-time{max-width:180px}
+.p73-chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.p73-chips label{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border:1px solid #cbd5e1;border-radius:999px;background:#fff;font-size:12.5px;font-weight:600;cursor:pointer;user-select:none}
+.p73-chips label:has(input:checked){background:#fee2e2;border-color:#f87171;color:#b91c1c}
+.p73-chips label input{accent-color:#dc2626}
+.p73-dchip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:#fff7ed;border:1px solid #fdba74;color:#9a3412;font-size:12px;font-weight:700}
+.p73-dchip button{border:0;background:transparent;color:inherit;cursor:pointer;font-size:14px;line-height:1;padding:0}
+.p73-drow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.p73-sum{margin-top:8px;padding:8px 12px;border-radius:10px;background:#ecfdf5;color:#047857;font-size:12.5px;font-weight:700}
+@media(max-width:560px){
+  .p73-2{grid-template-columns:1fr}
+}
+@media(max-width:700px){.tf-grid2,.tf-grid3{grid-template-columns:1fr}}
+.tf-seg{display:flex;flex-wrap:wrap;gap:.4rem}
+.tf-seg label{cursor:pointer;margin:0}
+.tf-seg input{position:absolute;opacity:0;pointer-events:none}
+.tf-seg span{display:inline-block;padding:.45rem .9rem;border-radius:10px;border:1.5px solid rgba(148,163,184,.5);font-size:.85rem;font-weight:700;transition:all .12s;user-select:none}
+.tf-seg label:hover span{border-color:#94a3b8}
+.tf-seg input:focus-visible+span{outline:2px solid #10b981;outline-offset:2px}
+.tf-seg input:checked+span{background:#10b981;border-color:#10b981;color:#fff}
+.tf-seg [data-p="LOW"] input:checked+span{background:#64748b;border-color:#64748b}
+.tf-seg [data-p="MEDIUM"] input:checked+span{background:#d97706;border-color:#d97706}
+.tf-seg [data-p="HIGH"] input:checked+span{background:#ea580c;border-color:#ea580c}
+.tf-seg [data-p="URGENT"] input:checked+span,.tf-seg [data-p="CRITICAL"] input:checked+span{background:#dc2626;border-color:#dc2626}
+.tf-quick{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.45rem}
+.tf-quick button{font-size:.75rem;font-weight:700;padding:.25rem .65rem;border-radius:999px;border:1px solid rgba(148,163,184,.5);background:transparent;cursor:pointer;color:inherit}
+.tf-quick button:hover{border-color:#10b981;color:#047857;background:rgba(16,185,129,.08)}
+.tf-quick button.clr{color:#94a3b8}
+.tf-dl-note{font-size:.75rem;margin-top:.35rem;min-height:1rem;color:#047857;font-weight:600}
+.tf-dl-note.bad{color:#dc2626}
+.tf-asg-tools{display:flex;gap:.5rem;align-items:center;margin-bottom:.5rem;flex-wrap:wrap}
+.tf-asg-tools input[type=search]{flex:1;min-width:8rem}
+.tf-btn-sm{font-size:.75rem;font-weight:700;padding:.35rem .7rem;border-radius:8px;border:1px solid rgba(148,163,184,.5);background:transparent;cursor:pointer;color:inherit;white-space:nowrap}
+.tf-btn-sm:hover{border-color:#10b981;color:#047857}
+.tf-chips{display:flex;flex-wrap:wrap;gap:.4rem;max-height:11rem;overflow:auto;padding:.1rem}
+.tf-chip{position:relative;margin:0;cursor:pointer}
+.tf-chip input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+.tf-chip>span{display:inline-flex;align-items:center;gap:.4rem;padding:.25rem .7rem .25rem .35rem;border-radius:999px;border:1.5px solid rgba(148,163,184,.5);font-size:.82rem;transition:all .12s;user-select:none}
+.tf-chip i{font-style:normal;width:1.45rem;height:1.45rem;border-radius:50%;background:rgba(100,116,139,.18);color:#475569;font-size:.7rem;font-weight:800;display:flex;align-items:center;justify-content:center}
+.tf-chip:hover>span{border-color:#94a3b8}
+.tf-chip input:focus-visible+span{outline:2px solid #10b981;outline-offset:2px}
+.tf-chip input:checked+span{background:rgba(16,185,129,.14);border-color:#10b981;font-weight:700}
+.tf-chip input:checked+span i{background:#10b981;color:#fff}
+.tf-chip.hide{display:none}
+.tf-asg-sum{font-size:.75rem;color:#64748b;margin-top:.4rem}
+.tf-asg-sum.bad{color:#dc2626;font-weight:700}
+.tf-drop{display:block;border:2px dashed rgba(148,163,184,.6);border-radius:12px;padding:1rem;text-align:center;cursor:pointer;transition:all .12s;font-size:.85rem;color:#64748b}
+.tf-drop:hover,.tf-drop.over{border-color:#10b981;background:rgba(16,185,129,.07);color:#047857}
+.tf-drop input{display:none}
+.tf-files{list-style:none;margin:.6rem 0 0;padding:0;display:flex;flex-direction:column;gap:.3rem}
+.tf-files li{display:flex;align-items:center;gap:.6rem;padding:.35rem .6rem;border-radius:8px;background:rgba(100,116,139,.09);font-size:.8rem}
+.tf-files li b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.tf-files li small{color:#64748b;direction:ltr}
+.tf-files li button{border:0;background:transparent;cursor:pointer;color:#dc2626;font-weight:800;font-size:1rem;line-height:1}
+.tf-files li.big{background:rgba(220,38,38,.1)}
+.tf-sched summary{cursor:pointer;font-weight:800;font-size:.9rem;list-style:none}
+.tf-sched summary::-webkit-details-marker{display:none}
+.tf-sched summary:before{content:"\25C0";display:inline-block;margin-inline-end:.5rem;font-size:.7rem;transition:transform .15s}
+.tf-sched[open] summary:before{transform:rotate(-90deg)}
+.tf-bar{position:sticky;bottom:0;z-index:20;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.6rem;padding:.75rem 1rem;margin-top:1rem;border-radius:14px;border:1px solid rgba(148,163,184,.4);background:rgba(255,255,255,.92);backdrop-filter:blur(6px)}
+.tf-bar kbd{font-size:.7rem;padding:.1rem .4rem;border:1px solid #cbd5e1;border-radius:5px;color:#64748b}
+.tf-bar .tf-act{display:flex;gap:.5rem;flex-wrap:wrap}
+</style>
+
+{# MARSOUD-TASKS-P59 - `prefill` is set only by /tasks/new?copy_from=ID #}
+{% set pf = prefill if (prefill is defined and prefill) else none %}
+{% set _return_to = '' if pf else (request.args.get('return_to') or request.referrer or '') %}
+<div class="tf" id="tf-root" data-me="{{ current_user.id }}" data-again-url="{{ url_for('tasks.new') }}"{% if pf %} data-copy="{{ pf.id or 'tpl' }}"{% endif %}>
+  <div class="tf-hero">
+    <h1>{% if task %}تعديل المهمة{% else %}مهمة جديدة{% endif %}</h1>
+    <div class="tf-ready" id="tf-ready" aria-live="polite">
+      <span data-k="title">عنوان</span>
+      <span data-k="asg">مكلَّف</span>
+      <span data-k="dl">موعد</span>
+      <span data-k="proj">مشروع</span>
     </div>
-    <div>
-      <label class="block text-sm font-semibold text-slate-700 mb-2">الوصف</label>
-      <textarea name="description" rows="3" class="textarea">{{ task.description if task else '' }}</textarea>
-    </div>
-    <div class="grid grid-cols-2 gap-4">
+  </div>
+
+  {% if pf %}
+  <div class="tf-copy" id="tf-copy">{# MARSOUD-TASKS-P61 #}{% if pf.kind == 'template' %}من قالب «{{ pf.name }}» — حدد الموعد وراجع البيانات ثم أنشئ المهمة.
+    <form method="POST" action="{{ url_for('tasks.template_delete', tid=pf.tid) }}" onsubmit="return confirm('حذف هذا القالب نهائيًا؟');" style="display:inline;margin-inline-start:.75rem"><button type="submit" class="btn-secondary text-sm">🗑 حذف القالب</button></form>
+    {% else %}نسخة من المهمة رقم {{ pf.id }} — المرفقات والتعليقات والمهام الفرعية لا تُنسخ.{% endif %}</div>
+  {% endif %}
+  {% if not task and task_templates %}
+  <div class="tf-tpl">
+    <label for="tf-tpl-sel">📋 ابدأ من قالب</label>
+    <select id="tf-tpl-sel" class="input" onchange="if(this.value){location.href='{{ url_for('tasks.new') }}?template='+encodeURIComponent(this.value)}">
+      <option value="">— اختر قالب —</option>
+      {% for tp in task_templates %}<option value="{{ tp.id }}" {% if pf and pf.tid == tp.id %}selected{% endif %}>{{ tp.name }}</option>{% endfor %}
+    </select>
+  </div>
+  {% endif %}
+  <form method="POST" enctype="multipart/form-data" id="tf-form"
+        data-once data-once-label="جاري الإنشاء...">
+    {% if _return_to %}<input type="hidden" name="return_to" value="{{ _return_to }}">{% endif %}
+
+    {# ---------- 1) basics ---------- #}
+    <section class="tf-sec">
+      <div class="tf-sec-h"><div class="tf-num">1</div><div><h2>إيه المطلوب؟</h2></div></div>
+      <div style="margin-bottom:1rem">
+        <div class="tf-row">
+          <label class="tf-lbl" for="tf-title">العنوان</label>
+          <span class="tf-count" id="tf-title-count">0 / 200</span>
+        </div>
+        <input type="text" name="title" id="tf-title" required maxlength="200" autofocus
+               placeholder="مثال: مراجعة عقد العميل وإرسال الملاحظات"
+               value="{{ task.title if task else (pf.title if pf else '') }}" class="input tf-title">
+      </div>
       <div>
-        <label class="block text-sm font-semibold text-slate-700 mb-2">المشروع (اختياري)</label>
-        <select name="project_id" class="select" {% if task %}disabled{% endif %}>
-          <option value="">— بدون مشروع (مهمة مستقلة) —</option>
-          {% for p in projects %}
-          <option value="{{ p.id }}" {% if (task and task.project_id == p.id) or (selected_project and selected_project == p.id|string) %}selected{% endif %}>{{ p.name }}</option>
+        <label class="tf-lbl">الوصف <em>(اختياري)</em></label>
+        {{ rte.editor(
+             name="description",
+             value=(task.description if task else (pf.description if pf else "")),
+             placeholder="اكتب وصف المهمة…",
+             height="12rem") }}
+      </div>
+    </section>
+
+    {# ---------- 2) people & dates ---------- #}
+    <section class="tf-sec">
+      <div class="tf-sec-h"><div class="tf-num">2</div><div><h2>مين وإمتى؟</h2></div></div>
+
+      <div style="margin-bottom:1rem">
+        <label class="tf-lbl">المكلَّفون <em>(اختار واحد على الأقل)</em></label>
+        <div class="tf-asg-tools">
+          {% if users|length > 8 %}<input type="search" id="tf-asg-q" class="input" placeholder="ابحث بالاسم…" autocomplete="off">{% endif %}
+          <button type="button" class="tf-btn-sm" id="tf-me">أنا</button>
+          <button type="button" class="tf-btn-sm" id="tf-asg-clear">مسح الكل</button>
+        </div>
+        <div class="tf-chips" id="tf-chips">
+          {% for u in users %}{% if u %}
+          <label class="tf-chip" data-name="{{ u.full_name }}">
+            <input type="checkbox" name="assignee_ids" value="{{ u.id }}"
+                   {% if u.id in selected_assignee_ids %}checked{% elif not task and not selected_assignee_ids and u.id == current_user.id %}checked{% endif %}>
+            <span><i>{{ (u.full_name or '?')[:1] }}</i>{{ u.full_name }}</span>
+          </label>
+          {% endif %}{% endfor %}
+        </div>
+        <div class="tf-asg-sum" id="tf-asg-sum"></div>
+      </div>
+
+      <div class="tf-grid2">
+        <div>
+          <label class="tf-lbl">الأولوية</label>
+          <div class="tf-seg" id="tf-prio">
+            {% for p in priorities %}
+            <label data-p="{{ p.name }}">
+              <input type="radio" name="priority" value="{{ p.name }}" required
+                     {% if (task and task.priority == p) or (not task and ((pf and pf.priority == p.name) or (not pf and p.name == 'MEDIUM'))) %}checked{% endif %}>
+              <span>{{ p.label_ar }}</span>
+            </label>
+            {% endfor %}
+          </div>
+        </div>
+        <div>
+          <label class="tf-lbl" for="tf-deadline">الموعد النهائي <em>(Deadline)</em></label>
+          <input type="date" name="deadline" id="tf-deadline"
+                 value="{{ task.deadline.isoformat() if task and task.deadline else '' }}" class="input">
+          <div class="tf-quick" id="tf-quick">
+            <button type="button" data-add="0">النهارده</button>
+            <button type="button" data-add="1">بكرة</button>
+            <button type="button" data-thu="1">آخر الأسبوع</button>
+            <button type="button" data-add="7">بعد أسبوع</button>
+            <button type="button" data-add="30">بعد شهر</button>
+            <button type="button" class="clr" data-clear="1">مسح</button>
+          </div>
+          <div class="tf-dl-note" id="tf-dl-note"></div>
+        </div>
+      </div>
+    </section>
+
+    {# ---------- 3) links ---------- #}
+    <section class="tf-sec">
+      <div class="tf-sec-h"><div class="tf-num">3</div><div><h2>تابعة لإيه؟</h2> <small>كله اختياري</small></div></div>
+      <div class="tf-grid2">
+        <div>
+          <label class="tf-lbl" for="task-project-select">المشروع</label>
+          <select name="project_id" id="task-project-select" class="select">
+            <option value="">— بدون مشروع (مهمة مستقلة) —</option>
+            {% for p in projects %}
+            <option value="{{ p.id }}" {% if (task and task.project_id == p.id) or (selected_project and selected_project == p.id|string) %}selected{% endif %}>{{ p.name }}</option>
+            {% endfor %}
+          </select>
+          <p class="tf-hint">ممكن تعمل مهمة بدون مشروع للمتابعة الشخصية.</p>
+        </div>
+        <div>
+          <label class="tf-lbl" for="task-milestone-select">المرحلة</label>
+          <select name="milestone_id" id="task-milestone-select" class="select">
+            <option value="">— بدون —</option>
+            {% for m in milestones %}<option value="{{ m.id }}" {% if (task and task.milestone_id == m.id) or (pf and pf.milestone_id == m.id) %}selected{% endif %}>{{ m.name }}</option>{% endfor %}
+          </select>
+        </div>
+      </div>
+      {% if parent_choices is defined %}
+      <div style="margin-top:1rem">
+        <label class="tf-lbl" for="task-parent-select">مهمة أب</label>
+        <select name="parent_task_id" id="task-parent-select" class="select">
+          <option value="">— بدون (مهمة أساسية) —</option>
+          {% for p in parent_choices %}
+          <option value="{{ p.id }}" {% if selected_parent_id and selected_parent_id == p.id %}selected{% endif %}>{{ p.title }}</option>
           {% endfor %}
         </select>
-        {% if task %}<input type="hidden" name="project_id" value="{{ task.project_id or '' }}">{% endif %}
-        <p class="text-xs text-slate-500 mt-1">يمكنك إنشاء مهمة بدون مشروع لمتابعة شخصية أو عمل لا يتبع لخطة محددة.</p>
+        <p class="tf-hint">لو حددت مهمة أب، دي هتبقى مهمة فرعية بتاعتها. يمكن تعديل ده لاحقاً.</p>
       </div>
-      <div>
-        <label class="block text-sm font-semibold text-slate-700 mb-2">المُعيَّن إليه</label>
-        <select name="assigned_to_id" required class="select">
-          {% for u in users %}{% if u %}<option value="{{ u.id }}" {% if task and task.assigned_to_id == u.id %}selected{% endif %}>{{ u.full_name }}</option>{% endif %}{% endfor %}
-        </select>
+      {% endif %}
+    </section>
+
+    {# ---------- 4) extras ---------- #}
+    <section class="tf-sec">
+      <div class="tf-sec-h"><div class="tf-num">4</div><div><h2>إضافات</h2> <small>اختياري</small></div></div>
+      <div style="margin-bottom:1rem">
+        <label class="tf-lbl" for="tf-notes">ملاحظات</label>
+        <textarea name="notes" id="tf-notes" rows="2" class="textarea">{{ task.notes if task else (pf.notes if pf else '') }}</textarea>
       </div>
-    </div>
-    <div class="grid grid-cols-3 gap-4">
-      <div>
-        <label class="block text-sm font-semibold text-slate-700 mb-2">الأولوية</label>
-        <select name="priority" required class="select">
-          {% for p in priorities %}<option value="{{ p.name }}" {% if task and task.priority == p %}selected{% endif %}>{{ p.label_ar }}</option>{% endfor %}
-        </select>
+
+      {% if not task %}
+      <div style="margin-bottom:1rem">
+        <label class="tf-lbl">المرفقات</label>
+        <label class="tf-drop" id="tf-drop">
+          <input type="file" name="attachments" id="tf-files-in" multiple
+                 accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.heic,.heif,.doc,.docx,.xls,.xlsx,.zip,.md,.txt,.csv,.json">
+          اسحب الملفات هنا أو اضغط للاختيار<br>
+          <span class="tf-hint">PDF / صور / Word / Excel / ZIP / Markdown + TXT / CSV / JSON — حد أقصى 50 ميجا لكل ملف.</span>
+        </label>
+        <ul class="tf-files" id="tf-files"></ul>
       </div>
-      <div>
-        <label class="block text-sm font-semibold text-slate-700 mb-2">المرحلة (اختياري)</label>
-        <select name="milestone_id" class="select">
-          <option value="">— بدون —</option>
-          {% for m in milestones %}<option value="{{ m.id }}" {% if task and task.milestone_id == m.id %}selected{% endif %}>{{ m.name }}</option>{% endfor %}
-        </select>
+
+      {# MARSOUD-TASK-SCHEDULE — same three modes; collapsed by default. #}
+      <details class="tf-sched" id="schedule-block">
+        <summary>جدولة أو تكرار <em style="font-weight:500;color:#94a3b8;font-size:.75rem">(اختياري)</em></summary>
+        <div style="margin-top:.8rem">
+          <div class="tf-seg" style="margin-bottom:.8rem">
+            <label><input type="radio" name="schedule_mode" value="NONE" checked onchange="_toggleScheduleFields(this.value)"><span>الآن (بدون جدولة)</span></label>
+            <label><input type="radio" name="schedule_mode" value="ONCE" onchange="_toggleScheduleFields(this.value)"><span>جدولة لتاريخ لاحق</span></label>
+            <label><input type="radio" name="schedule_mode" value="DAILY" onchange="_toggleScheduleFields(this.value)"><span>تكرار يومي حتى تاريخ</span></label>
+          </div>
+          <div class="tf-grid2" id="schedule-fields" style="display:none">
+            <div>
+              <label class="tf-lbl" for="tf-sd">تاريخ البدء</label>
+              <input type="date" name="schedule_start_date" id="tf-sd" class="input">
+            </div>
+            <div id="schedule-end-wrap" style="display:none">
+              <label class="tf-lbl" for="tf-ed">تاريخ الانتهاء (شامل)</label>
+              <input type="date" name="schedule_end_date" id="tf-ed" class="input">
+            </div>
+          </div>
+          <p class="tf-hint">عند الجدولة، المهمة مش بتتعمل دلوقتي — بتتعمل تلقائي في التاريخ المحدد (وكل يوم داخل الفترة لو اخترت التكرار اليومي).</p>
+        </div>
+        <div id="p73-sx" class="p73-sx" style="display:none">
+          <div>
+            <label class="tf-lbl" for="p73-time">الساعة (اختياري)</label>
+            <input type="time" name="schedule_time" id="p73-time" class="input p73-time">
+            <p class="tf-hint">بتوقيت الشركة. لو سيبتيها فاضية المهمة بتتعمل أول اليوم.</p>
+          </div>
+          <div id="p73-ex" style="display:none;margin-top:.8rem">
+            <label class="tf-lbl">استثناء أيام (اختياري)</label>
+            <div class="p73-chips" id="p73-wd">
+              <label><input type="checkbox" name="schedule_exclude_weekdays" value="5">السبت</label>
+              <label><input type="checkbox" name="schedule_exclude_weekdays" value="6">الأحد</label>
+              <label><input type="checkbox" name="schedule_exclude_weekdays" value="0">الإثنين</label>
+              <label><input type="checkbox" name="schedule_exclude_weekdays" value="1">الثلاثاء</label>
+              <label><input type="checkbox" name="schedule_exclude_weekdays" value="2">الأربعاء</label>
+              <label><input type="checkbox" name="schedule_exclude_weekdays" value="3">الخميس</label>
+              <label><input type="checkbox" name="schedule_exclude_weekdays" value="4">الجمعة</label>
+            </div>
+            <div class="p73-drow">
+              <input type="date" id="p73-dpick" class="input" style="max-width:190px">
+              <button type="button" class="btn-secondary" id="p73-dadd">➕ استثناء تاريخ معيّن</button>
+            </div>
+            <div class="p73-chips" id="p73-dlist"></div>
+            <input type="hidden" name="schedule_exclude_dates" id="p73-dval" value="">
+            <div class="p73-sum" id="p73-sum" style="display:none"></div>
+          </div>
+        </div>
+      </details>
+      <script>
+      function _toggleScheduleFields(mode) {
+        const wrap = document.getElementById("schedule-fields");
+        const endWrap = document.getElementById("schedule-end-wrap");
+        if (mode === "NONE") { wrap.style.display = "none"; endWrap.style.display = "none"; }
+        else { wrap.style.display = "grid"; endWrap.style.display = (mode === "DAILY") ? "block" : "none"; }
+      }
+      </script>
+      {% endif %}
+    </section>
+
+    {# ---------- action bar ---------- #}
+    {% set _cancel = _return_to if _return_to else (url_for('tasks.detail', task_id=pf.id) if (pf and pf.id) else url_for('tasks.index')) %}
+    <div class="tf-bar">
+      <span class="tf-hint" style="margin:0"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> للحفظ السريع</span>
+      <div class="tf-act">
+        <a href="{{ _cancel }}" class="btn-secondary" id="tf-cancel">إلغاء</a>
+        {% if not task %}<button type="submit" class="btn-secondary" id="tf-again">إنشاء وإضافة مهمة تانية</button>{% endif %}
+        <button type="submit" class="btn-primary" id="tf-save">{% if task %}حفظ التعديلات{% else %}إنشاء{% endif %}</button>
       </div>
-      <div>
-        <label class="block text-sm font-semibold text-slate-700 mb-2">Deadline</label>
-        <input type="date" name="deadline" value="{{ task.deadline.isoformat() if task and task.deadline else '' }}" class="input">
-      </div>
-    </div>
-    <div>
-      <label class="block text-sm font-semibold text-slate-700 mb-2">ملاحظات</label>
-      <textarea name="notes" rows="2" class="textarea">{{ task.notes if task else '' }}</textarea>
-    </div>
-    <div class="flex justify-end gap-2">
-      <a href="{{ url_for('tasks.index') }}" class="btn-secondary">إلغاء</a>
-      <button type="submit" class="btn-primary">{% if task %}حفظ التعديلات{% else %}إنشاء{% endif %}</button>
     </div>
   </form>
 </div>
+
+<script>
+(function(){
+  var form = document.getElementById('tf-form'); if (!form) return;
+  var root = document.getElementById('tf-root');
+  var $ = function(s, r){ return (r||document).querySelector(s); };
+  var $$ = function(s, r){ return Array.prototype.slice.call((r||document).querySelectorAll(s)); };
+
+  /* ---- title counter ---- */
+  var title = $('#tf-title'), tcount = $('#tf-title-count');
+  function upTitle(){
+    var n = title.value.length; tcount.textContent = n + ' / 200';
+    tcount.className = 'tf-count' + (n >= 170 ? ' warn' : '');
+  }
+  title.addEventListener('input', upTitle); upTitle();
+  if (root.getAttribute('data-copy')) { title.focus(); title.select(); }
+
+  /* ---- assignees ---- */
+  var boxes = $$('input[name="assignee_ids"]', form);
+  var sum = $('#tf-asg-sum');
+  function upAsg(){
+    var on = boxes.filter(function(b){ return b.checked; }).length;
+    if (boxes.length) boxes[0].setCustomValidity(on ? '' : 'اختار مكلَّف واحد على الأقل');
+    sum.className = 'tf-asg-sum' + (on ? '' : ' bad');
+    sum.textContent = on ? ('تم اختيار ' + on + (on === 1 ? ' شخص' : ' أشخاص')) : 'لازم تختار مكلَّف واحد على الأقل';
+    ready();
+  }
+  boxes.forEach(function(b){ b.addEventListener('change', upAsg); });
+  var meBtn = $('#tf-me');
+  meBtn.addEventListener('click', function(){
+    var me = root.getAttribute('data-me');
+    boxes.forEach(function(b){ b.checked = (b.value === me); });
+    upAsg(); dirty = true;
+  });
+  $('#tf-asg-clear').addEventListener('click', function(){
+    boxes.forEach(function(b){ b.checked = false; }); upAsg(); dirty = true;
+  });
+  var q = $('#tf-asg-q');
+  if (q) q.addEventListener('input', function(){
+    var v = q.value.trim().toLowerCase();
+    $$('.tf-chip').forEach(function(c){
+      var n = (c.getAttribute('data-name') || '').toLowerCase();
+      c.classList.toggle('hide', !!v && n.indexOf(v) === -1);
+    });
+  });
+
+  /* ---- deadline quick picks ---- */
+  var dl = $('#tf-deadline'), note = $('#tf-dl-note');
+  var DOW = ['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
+  function iso(d){ var m = d.getMonth()+1, x = d.getDate();
+    return d.getFullYear() + '-' + (m<10?'0':'') + m + '-' + (x<10?'0':'') + x; }
+  function today(){ var d = new Date(); d.setHours(0,0,0,0); return d; }
+  function upDl(){
+    note.className = 'tf-dl-note';
+    if (!dl.value) { note.textContent = ''; ready(); return; }
+    var p = dl.value.split('-'); var d = new Date(+p[0], +p[1]-1, +p[2]);
+    var diff = Math.round((d - today()) / 86400000);
+    var txt = DOW[d.getDay()] + ' ' + dl.value;
+    if (diff < 0) { note.className += ' bad'; txt += ' — تاريخ فات من ' + (-diff) + ' يوم'; }
+    else if (diff === 0) txt += ' — النهارده';
+    else if (diff === 1) txt += ' — بكرة';
+    else txt += ' — بعد ' + diff + ' يوم';
+    note.textContent = txt; ready();
+  }
+  $('#tf-quick').addEventListener('click', function(e){
+    var b = e.target.closest('button'); if (!b) return;
+    var d = today();
+    if (b.hasAttribute('data-clear')) { dl.value = ''; }
+    else if (b.hasAttribute('data-thu')) {
+      d.setDate(d.getDate() + ((4 - d.getDay() + 7) % 7)); dl.value = iso(d);
+    } else { d.setDate(d.getDate() + parseInt(b.getAttribute('data-add'), 10)); dl.value = iso(d); }
+    dirty = true; upDl();
+  });
+  dl.addEventListener('change', upDl);
+
+  /* ---- readiness chips ---- */
+  var projSel = $('#task-project-select');
+  function ready(){
+    var st = {
+      title: title.value.trim().length > 0,
+      asg: boxes.some(function(b){ return b.checked; }),
+      dl: !!dl.value,
+      proj: !!projSel.value
+    };
+    $$('#tf-ready span').forEach(function(s){ s.classList.toggle('on', !!st[s.getAttribute('data-k')]); });
+  }
+  title.addEventListener('input', ready); projSel.addEventListener('change', ready);
+
+  /* ---- schedule: open the block automatically if a mode is chosen ---- */
+  var sched = $('#schedule-block');
+  if (sched) $$('input[name="schedule_mode"]', sched).forEach(function(r){
+    r.addEventListener('change', function(){
+      if (r.checked && r.value !== 'NONE') {
+        dl.disabled = false;
+        $('#tf-sd').required = true;
+        $('#tf-ed').required = (r.value === 'DAILY');
+      } else { $('#tf-sd').required = false; $('#tf-ed').required = false; }
+    });
+  });
+
+  /* ---- attachments list + drag & drop ---- */
+  var fin = $('#tf-files-in'), flist = $('#tf-files'), drop = $('#tf-drop');
+  var MAX = 50 * 1024 * 1024;
+  function human(n){ return n > 1048576 ? (n/1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n/1024)) + ' KB'; }
+  var files = [];
+  function sync(){
+    try {
+      var dt = new DataTransfer();
+      files.forEach(function(f){ dt.items.add(f); });
+      fin.files = dt.files;
+    } catch(_) {}
+  }
+  function render(){
+    flist.innerHTML = '';
+    files.forEach(function(f, i){
+      var li = document.createElement('li'); if (f.size > MAX) li.className = 'big';
+      var nm = document.createElement('b'); nm.textContent = f.name;
+      var sz = document.createElement('small'); sz.textContent = human(f.size) + (f.size > MAX ? ' (أكبر من 50 ميجا)' : '');
+      var x = document.createElement('button'); x.type = 'button'; x.textContent = '×'; x.setAttribute('aria-label', 'حذف');
+      x.addEventListener('click', function(){ files.splice(i, 1); sync(); render(); });
+      li.appendChild(nm); li.appendChild(sz); li.appendChild(x); flist.appendChild(li);
+    });
+  }
+  function addFiles(list){
+    Array.prototype.forEach.call(list, function(f){
+      if (!files.some(function(g){ return g.name === f.name && g.size === f.size; })) files.push(f);
+    });
+    sync(); render(); dirty = true;
+  }
+  if (fin) {
+    fin.addEventListener('change', function(){ addFiles(fin.files); });
+    ['dragenter','dragover'].forEach(function(ev){ drop.addEventListener(ev, function(e){ e.preventDefault(); drop.classList.add('over'); }); });
+    ['dragleave','drop'].forEach(function(ev){ drop.addEventListener(ev, function(e){ e.preventDefault(); drop.classList.remove('over'); }); });
+    drop.addEventListener('drop', function(e){ if (e.dataTransfer && e.dataTransfer.files) addFiles(e.dataTransfer.files); });
+  }
+
+  /* ---- "create and add another": come back to /tasks/new ---- */
+  var again = $('#tf-again');
+  var rt0 = form.querySelector('input[name="return_to"]');
+  var origRT = rt0 ? rt0.value : '';
+  if (again) again.addEventListener('click', function(){
+    var h = form.querySelector('input[name="return_to"]');
+    if (!h) { h = document.createElement('input'); h.type = 'hidden'; h.name = 'return_to'; form.appendChild(h); }
+    h.value = root.getAttribute('data-again-url');
+  });
+  var save = $('#tf-save');
+  if (save && again) save.addEventListener('click', function(){
+    /* restore the original origin if the user first clicked "again" then changed their mind */
+    var h = form.querySelector('input[name="return_to"]');
+    if (h && h.value === root.getAttribute('data-again-url')) {
+      if (origRT) h.value = origRT; else h.parentNode.removeChild(h);
+    }
+  });
+
+  /* ---- Ctrl/Cmd+Enter = save ---- */
+  document.addEventListener('keydown', function(e){
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      e.preventDefault();
+      if (form.requestSubmit) form.requestSubmit(save); else if (save) save.click();
+    }
+  });
+
+  /* ---- leave-page guard ---- */
+  var dirty = false, submitting = false;
+  form.addEventListener('input', function(){ dirty = true; });
+  form.addEventListener('submit', function(){ submitting = true; });
+  window.addEventListener('beforeunload', function(e){
+    if (dirty && !submitting) { e.preventDefault(); e.returnValue = ''; }
+  });
+
+  upAsg(); upDl(); ready(); dirty = false;
+})();
+</script>
+
+{# When the project select changes, swap the milestone options (unchanged). #}
+<script>
+/* MARSOUD-TASK-P73 quick create (project / milestone) + schedule extras */
+(function () {
+  var projSel = document.getElementById('task-project-select');
+  var msSel = document.getElementById('task-milestone-select');
+  if (!projSel || !msSel) return;
+  var URLS = { opts: "{{ url_for('tasks.quick_options') }}", proj: "{{ url_for('tasks.quick_project') }}", ms: "{{ url_for('tasks.quick_milestone') }}" };
+  var NEWV = '__new__', created = {}, lastP = projSel.value, lastM = msSel.value, cache = null;
+
+  function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
+  function opt(v, t) { var o = document.createElement('option'); o.value = v; o.textContent = t; return o; }
+  function today(off) { var d = new Date(); d.setDate(d.getDate() + (off || 0)); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function toast(msg) { var t = el('div', 'p73-toast', msg); document.body.appendChild(t); setTimeout(function () { t.remove(); }, 3200); }
+
+  function ensureNew() {
+    if (!projSel.querySelector('option[value="' + NEWV + '"]')) projSel.appendChild(opt(NEWV, '➕ مشروع جديد…'));
+    var old = msSel.querySelector('option[value="' + NEWV + '"]'); if (old) old.remove();
+    (created[projSel.value] || []).forEach(function (c) { if (!msSel.querySelector('option[value="' + c.id + '"]')) msSel.appendChild(opt(c.id, c.name)); });
+    msSel.appendChild(opt(NEWV, '➕ مرحلة جديدة…'));
+  }
+
+  function field(label, node) { var d = el('div'); d.appendChild(el('label', null, label)); d.appendChild(node); return d; }
+  function input(type, name, val) { var i = el('input', 'input'); i.type = type; i.name = name; if (val) i.value = val; return i; }
+
+  function modal(title, nodes, onSave) {
+    var ov = el('div', 'p73-ov'), box = el('div', 'p73-box'), body = el('div', 'p73-b'), err = el('div', 'p73-err');
+    box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
+    err.style.display = 'none';
+    box.appendChild(el('div', 'p73-h', title));
+    nodes.forEach(function (n) { body.appendChild(n); });
+    box.appendChild(body); box.appendChild(err);
+    var f = el('div', 'p73-f'), cancel = el('button', 'btn-secondary', 'إلغاء'), ok = el('button', 'btn-primary', 'حفظ');
+    cancel.type = 'button'; ok.type = 'button'; f.appendChild(cancel); f.appendChild(ok); box.appendChild(f); ov.appendChild(box);
+    document.body.appendChild(ov);
+    function close() { ov.remove(); document.removeEventListener('keydown', onKey); }
+    function onKey(e) { if (e.key === 'Escape') close(); }
+    document.addEventListener('keydown', onKey);
+    cancel.addEventListener('click', close);
+    ov.addEventListener('mousedown', function (e) { if (e.target === ov) close(); });
+    function showErr(m) { err.textContent = m; err.style.display = 'block'; }
+    ok.addEventListener('click', function () {
+      ok.disabled = true; err.style.display = 'none';
+      onSave(showErr, close).then(function () { ok.disabled = false; }, function () { ok.disabled = false; });
+    });
+    body.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); ok.click(); } });
+    var first = body.querySelector('input,select'); if (first) first.focus();
+    return { close: close };
+  }
+
+  function post(url, fd) {
+    return fetch(url, { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+      .then(function (r) { return r.json().catch(function () { return { ok: false, error: 'تعذّر الحفظ (' + r.status + ')' }; }); });
+  }
+
+  function openMilestone() {
+    var pid = projSel.value;
+    if (!pid || pid === NEWV) { toast('اختاري المشروع الأول عشان تضيفي له مرحلة'); return; }
+    var name = input('text', 'name'), date = input('date', 'target_date');
+    modal('➕ مرحلة جديدة', [field('اسم المرحلة', name), field('تاريخ مستهدف (اختياري)', date)], function (showErr, close) {
+      var fd = new FormData(); fd.append('project_id', pid); fd.append('name', name.value); fd.append('target_date', date.value);
+      return post(URLS.ms, fd).then(function (j) {
+        if (!j.ok) { showErr(j.error || 'تعذّر الحفظ'); return; }
+        (created[pid] = created[pid] || []).push({ id: j.id, name: j.name });
+        ensureNew(); msSel.value = String(j.id); lastM = msSel.value; close(); toast('تم إنشاء المرحلة: ' + j.name);
+      });
+    });
+  }
+
+  function loadOpts() {
+    if (cache) return Promise.resolve(cache);
+    return fetch(URLS.opts, { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (j) { cache = j; return j; });
+  }
+
+  function openProject() {
+    loadOpts().then(function (o) {
+      if (!o.ok) { toast(o.error || 'مش مسموح لك بإنشاء مشروع'); return; }
+      if (!o.customers.length) { toast('مفيش عملاء — أضيفي عميل الأول من صفحة العملاء'); return; }
+      var name = input('text', 'name'), type = input('text', 'type', o.types[0] || ''), cust = el('select', 'select'), mgr = el('select', 'select');
+      type.setAttribute('list', 'p73-types'); var dl = el('datalist'); dl.id = 'p73-types';
+      o.types.forEach(function (t) { var x = el('option'); x.value = t; dl.appendChild(x); });
+      o.customers.forEach(function (c) { cust.appendChild(opt(c.id, c.name)); });
+      o.managers.forEach(function (m) { mgr.appendChild(opt(m.id, m.name)); });
+      if (o.manager_id) mgr.value = String(o.manager_id);
+      var sd = input('date', 'start_date', today(0)), ed = input('date', 'end_date', today(30));
+      var row = el('div', 'p73-2'); row.appendChild(field('تاريخ البداية', sd)); row.appendChild(field('تاريخ النهاية', ed));
+      var typeWrap = field('نوع المشروع', type); typeWrap.appendChild(dl);
+      modal('➕ مشروع جديد', [field('اسم المشروع', name), field('العميل', cust), typeWrap, field('مدير المشروع', mgr), row], function (showErr, close) {
+        var fd = new FormData(); fd.append('name', name.value); fd.append('customer_id', cust.value); fd.append('type', type.value);
+        fd.append('manager_id', mgr.value); fd.append('start_date', sd.value); fd.append('end_date', ed.value);
+        return post(URLS.proj, fd).then(function (j) {
+          if (!j.ok) { showErr(j.error || 'تعذّر الحفظ'); return; }
+          projSel.insertBefore(opt(j.id, j.name), projSel.querySelector('option[value="' + NEWV + '"]'));
+          projSel.value = String(j.id); lastP = projSel.value;
+          projSel.dispatchEvent(new Event('change', { bubbles: true }));
+          close(); toast('تم إنشاء المشروع: ' + j.name);
+        });
+      });
+    }, function () { toast('تعذّر تحميل بيانات المشروع'); });
+  }
+
+  projSel.addEventListener('change', function () {
+    if (projSel.value === NEWV) {
+      projSel.value = lastP; var keep = lastM;
+      setTimeout(function () { ensureNew(); msSel.value = keep; }, 0);
+      openProject(); return;
+    }
+    lastP = projSel.value;
+    setTimeout(function () { ensureNew(); lastM = msSel.value; }, 0);
+  });
+  msSel.addEventListener('change', function () {
+    if (msSel.value === NEWV) { msSel.value = lastM; openMilestone(); return; }
+    lastM = msSel.value;
+  });
+  ensureNew(); setTimeout(ensureNew, 0); window.addEventListener('load', function () { ensureNew(); lastM = msSel.value; });
+})();
+
+(function () {
+  var sx = document.getElementById('p73-sx');
+  if (!sx) return;
+  var ex = document.getElementById('p73-ex'), dpick = document.getElementById('p73-dpick'), dadd = document.getElementById('p73-dadd');
+  var dlist = document.getElementById('p73-dlist'), dval = document.getElementById('p73-dval'), sum = document.getElementById('p73-sum');
+  var sd = document.getElementById('tf-sd'), ed = document.getElementById('tf-ed'), dates = [];
+  function mode() { var r = document.querySelector('input[name="schedule_mode"]:checked'); return r ? r.value : 'NONE'; }
+  function wdSet() { var s = {}; document.querySelectorAll('#p73-wd input:checked').forEach(function (c) { s[c.value] = 1; }); return s; }
+  function summary() {
+    if (mode() !== 'DAILY' || !sd || !ed || !sd.value || !ed.value || ed.value < sd.value) { sum.style.display = 'none'; return; }
+    var a = new Date(sd.value + 'T00:00:00'), b = new Date(ed.value + 'T00:00:00'), w = wdSet(), total = 0, run = 0, n = 0;
+    for (var d = new Date(a); d <= b && n < 3700; d.setDate(d.getDate() + 1), n++) {
+      total++;
+      var iso = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+      var py = (d.getDay() + 6) % 7;
+      if (!w[py] && dates.indexOf(iso) < 0) run++;
+    }
+    sum.textContent = 'هتتعمل المهمة ' + run + ' مرة من أصل ' + total + ' يوم' + (total - run ? ' (مستثنى ' + (total - run) + ')' : '');
+    sum.style.display = 'block';
+  }
+  function render() {
+    dlist.textContent = '';
+    dates.forEach(function (d) {
+      var c = document.createElement('span'); c.className = 'p73-dchip'; c.appendChild(document.createTextNode(d));
+      var x = document.createElement('button'); x.type = 'button'; x.textContent = '×'; x.setAttribute('aria-label', 'حذف'); x.dataset.d = d; c.appendChild(x); dlist.appendChild(c);
+    });
+    dval.value = dates.join(','); summary();
+  }
+  function upd() { var m = mode(); sx.style.display = m === 'NONE' ? 'none' : 'block'; ex.style.display = m === 'DAILY' ? 'block' : 'none'; summary(); }
+  dadd.addEventListener('click', function () { var v = dpick.value; if (v && dates.indexOf(v) < 0) { dates.push(v); dates.sort(); render(); } dpick.value = ''; });
+  dlist.addEventListener('click', function (e) { var d = e.target && e.target.dataset && e.target.dataset.d; if (d) { dates = dates.filter(function (x) { return x !== d; }); render(); } });
+  document.querySelectorAll('input[name="schedule_mode"]').forEach(function (r) { r.addEventListener('change', upd); });
+  document.querySelectorAll('#p73-wd input').forEach(function (c) { c.addEventListener('change', summary); });
+  [sd, ed].forEach(function (i) { if (i) i.addEventListener('change', summary); });
+  upd();
+})();
+</script>
+{% if milestones_by_project is defined and milestones_by_project %}
+<script id="task-milestones-data" type="application/json">{{ milestones_by_project|tojson }}</script>
+<script>
+(function(){
+  const dataEl = document.getElementById('task-milestones-data');
+  const projSel = document.getElementById('task-project-select');
+  const msSel = document.getElementById('task-milestone-select');
+  if (!dataEl || !projSel || !msSel) return;
+  let map = {};
+  try { map = JSON.parse(dataEl.textContent || '{}'); } catch(_) {}
+  projSel.addEventListener('change', function(){
+    const pid = projSel.value;
+    const list = (pid && map[pid]) ? map[pid] : [];
+    msSel.innerHTML = '<option value="">— بدون —</option>';
+    list.forEach(function(m){
+      const opt = document.createElement('option');
+      opt.value = m.id;
+      opt.textContent = m.name;
+      msSel.appendChild(opt);
+    });
+  });
+})();
+</script>
+{% endif %}
+
+{# MARSOUD-TASK-PARENT-BY-PROJECT-01 — parent picker follows the project (unchanged). #}
+{% if parents_by_project is defined and parents_by_project %}
+<script id="task-parents-data" type="application/json">{{ parents_by_project|tojson }}</script>
+<script>
+(function(){
+  const dataEl = document.getElementById('task-parents-data');
+  const projSel = document.getElementById('task-project-select');
+  const parentSel = document.getElementById('task-parent-select');
+  if (!dataEl || !projSel || !parentSel) return;
+  let map = {};
+  try { map = JSON.parse(dataEl.textContent || '{}'); } catch(_) {}
+  function refreshParents(){
+    const pid = projSel.value;
+    const key = pid ? String(pid) : 'none';
+    const list = Array.isArray(map[key]) ? map[key] : [];
+    const previouslySelected = parentSel.value;
+    parentSel.innerHTML = '<option value="">— بدون (مهمة أساسية) —</option>';
+    let stillValid = false;
+    list.forEach(function(t){
+      const opt = document.createElement('option');
+      opt.value = t.id;
+      opt.textContent = t.title;
+      if (String(t.id) === previouslySelected) { opt.selected = true; stillValid = true; }
+      parentSel.appendChild(opt);
+    });
+    if (!stillValid) { parentSel.value = ''; }
+  }
+  projSel.addEventListener('change', refreshParents);
+})();
+</script>
+{% endif %}
 {% endblock %}

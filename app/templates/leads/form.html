@@ -16,7 +16,15 @@
     <div class="grid grid-cols-2 gap-4">
       <div>
         <label class="block text-sm font-semibold text-slate-700 mb-2">البريد الإلكتروني (اختياري)</label>
-        <input type="email" name="email" dir="ltr" value="{{ lead.email if lead else '' }}" class="input">
+        {# MARSOUD-BUG (2026-07): Abdelhamid reported browser validation
+           refusing to save the edit form even though email is truly
+           optional server-side. Switching from type="email" to
+           type="text" (with inputmode=email for the on-screen keyboard)
+           kills the HTML5 auto-validation that trips when a pre-filled
+           value happens to fail Chrome's strictness. Server layer
+           still normalises + optional-checks. #}
+        <input type="text" inputmode="email" name="email" dir="ltr"
+                value="{{ lead.email if lead else '' }}" class="input">
       </div>
       <div>
         <label class="block text-sm font-semibold text-slate-700 mb-2">المسؤول (مندوب المبيعات)</label>
@@ -30,11 +38,126 @@
     <div class="grid grid-cols-2 gap-4">
       <div>
         <label class="block text-sm font-semibold text-slate-700 mb-2">الخدمة المطلوبة</label>
-        <input type="text" name="service_needed" required value="{{ lead.service_needed if lead else '' }}" class="input">
+        <div class="grid grid-cols-2 gap-2">
+          {% for opt in opt_systems %}
+          <label class="flex items-center gap-2 text-sm">
+            <input type="checkbox" name="systems_needed" value="{{ opt }}" {% if lead and opt in lead.systems_list %}checked{% endif %}>
+            <span>{{ opt }}</span>
+          </label>
+          {% endfor %}
+        </div>
+        {% if lead and not lead.systems_list and lead.service_needed %}
+        <p class="text-xs text-slate-500 mt-1">القيمة القديمة: {{ lead.service_needed }}</p>
+        {% endif %}
+        <div class="mt-3">
+          <label class="block text-sm font-semibold text-slate-700 mb-2">مجال العميل</label>
+          <select name="industry" class="select">
+            <option value="">— غير محدد —</option>
+            {% for opt in opt_industries %}<option value="{{ opt }}" {% if lead and lead.industry == opt %}selected{% endif %}>{{ opt }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="mt-3">
+          <label class="block text-sm font-semibold text-slate-700 mb-2">حالة الفكرة</label>
+          <select name="idea_stage" class="select">
+            <option value="">— غير محدد —</option>
+            {% for opt in opt_idea_stages %}<option value="{{ opt }}" {% if lead and lead.idea_stage == opt %}selected{% endif %}>{{ opt }}</option>{% endfor %}
+          </select>
+        </div>
       </div>
       <div>
-        <label class="block text-sm font-semibold text-slate-700 mb-2">المصدر (اختياري)</label>
-        <input type="text" name="source" value="{{ lead.source if lead else '' }}" placeholder="إعلان / إحالة / موقع …" class="input">
+        <label class="block text-sm font-semibold text-slate-700 mb-2">نوع العميل (Lead Type)</label>
+        <select name="lead_type" class="select">
+          <option value="">— اختر —</option>
+          {% for t in lead_types %}
+          <option value="{{ t.name }}" {% if lead and lead.lead_type == t.value %}selected{% endif %}>{{ t.label_ar }}</option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+    <div class="grid grid-cols-2 gap-4">
+      <div>
+        <label class="block text-sm font-semibold text-slate-700 mb-2">مصدر الوصول (Lead Source)</label>
+        <select name="source" class="select">
+          <option value="">— اختر —</option>
+          {% for s in lead_sources %}
+          <option value="{{ s.name }}" {% if lead and lead.source == s.value %}selected{% endif %}>{{ s.label_ar }}</option>
+          {% endfor %}
+        </select>
+        {% if lead and lead.source and lead.source not in lead_sources|map(attribute='value')|list %}
+        <p class="text-xs text-amber-700 mt-1">القيمة الحالية ("{{ lead.source }}") من تسجيل قديم — اختر مصدر من القائمة لتحديثها.</p>
+        {% endif %}
+      </div>
+
+      {# MARSOUD-CRM-EXPANSION §2 — campaign dropdown + inline quick-add #}
+      <div>
+        <label class="block text-sm font-semibold text-slate-700 mb-2">
+          الحملة (Campaign)
+          <button type="button" onclick="_addCampaign()"
+                  class="text-xs text-brand-600 hover:underline ms-2">
+            + حملة جديدة
+          </button>
+        </label>
+        <select name="campaign_id" id="campaign_id" class="select">
+          <option value="">— بدون حملة —</option>
+          {% for c in campaigns %}
+          <option value="{{ c.id }}"
+                  {% if lead and lead.campaign_id == c.id %}selected{% endif %}>
+            {{ c.name }}
+          </option>
+          {% endfor %}
+        </select>
+        <p class="text-xs text-slate-500 mt-1">
+          الحملة اللي جه منها الـ lead ده — لتحليل أداء الحملات لاحقاً.
+        </p>
+      </div>
+    </div>
+
+    <script>
+    async function _addCampaign() {
+      const name = prompt("اسم الحملة الجديدة:");
+      if (!name || !name.trim()) return;
+      try {
+        const r = await fetch("{{ url_for('crm.campaigns_quick_add') }}", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({name: name.trim()}),
+        });
+        if (!r.ok) { alert("فشل إنشاء الحملة"); return; }
+        const data = await r.json();
+        const sel = document.getElementById("campaign_id");
+        // Reuse if it already exists, otherwise add a new option.
+        let opt = Array.from(sel.options).find(o => Number(o.value) === data.id);
+        if (!opt) {
+          opt = new Option(data.name, data.id);
+          sel.appendChild(opt);
+        }
+        sel.value = data.id;
+      } catch(e) { alert("خطأ في الشبكة"); }
+    }
+    </script>
+    <div>
+      <label class="block text-sm font-semibold text-slate-700 mb-2">ملاحظات (اختياري)</label>
+      <textarea name="notes" rows="2" placeholder="أي تفاصيل عن العميل أو مصدر الوصول…" class="textarea">{{ lead.notes if lead else '' }}</textarea>
+    </div>
+
+    {# MARSOUD-63 — two new optional fields for capturing what the lead wants
+       and what sales needs to do. Both long text, both nullable. #}
+    <div>
+      <label class="block text-sm font-semibold text-slate-700 mb-2">وصف طلب العميل (اختياري)</label>
+      <textarea name="request_description" rows="3" placeholder="نكتب هنا ايه اللي العميل عايزه أو طالبه (احتياجه/طلبه)" class="textarea">{{ lead.request_description if lead else '' }}</textarea>
+    </div>
+    <div>
+      <label class="block text-sm font-semibold text-slate-700 mb-2">المطلوب من السيلز (اختياري)</label>
+      <textarea name="sales_action_required" rows="3" placeholder="نكتب هنا التعليمات أو الخطوة المطلوبة من مندوب المبيعات تجاه العميل المحتمل ده تحديداً" class="textarea">{{ lead.sales_action_required if lead else '' }}</textarea>
+    </div>
+    {# MARSOUD-DASH-01 — expected deal size if this lead converts. #}
+    <div class="grid grid-cols-2 gap-4">
+      <div>
+        <label class="block text-sm font-semibold text-slate-700 mb-2">القيمة المتوقعة للصفقة (اختياري)</label>
+        <input type="number" name="expected_value" step="0.01" min="0" dir="ltr"
+               value="{{ lead.expected_value|money if lead and lead.expected_value else '' }}"
+               placeholder="0.00" class="input font-mono">
+        <p class="text-xs text-slate-500 mt-1">تظهر في إجمالي خط المبيعات المتوقع على لوحة المالك.</p>
       </div>
     </div>
     <div class="grid grid-cols-2 gap-4">
@@ -54,4 +177,52 @@
     </div>
   </form>
 </div>
+{# MARSOUD-CRM-P23 — duplicate warning (create form only) #}
+{% if lead is none %}
+<script>
+(function(){
+  var ph=document.querySelector('input[name="phone"]');
+  if(!ph||!ph.form){return;}
+  var em=document.querySelector('input[name="email"]'), nm=document.querySelector('input[name="client_name"]');
+  var box=document.createElement('div');
+  box.style.cssText='display:none;margin-top:.4rem;padding:.6rem .8rem;border:1px solid #f59e0b;background:#fffbeb;border-radius:.5rem;font-size:.85rem';
+  ph.insertAdjacentElement('afterend',box);
+  var hid=document.createElement('input'); hid.type='hidden'; hid.name='dup_ok'; hid.value=''; ph.form.appendChild(hid);
+  var strong=false, chk=null, timer=null, seq=0;
+  function el(t,txt,css){var e=document.createElement(t); if(txt){e.textContent=txt;} if(css){e.style.cssText=css;} return e;}
+  function draw(ms){
+    box.innerHTML=''; strong=false; hid.value='';
+    if(!ms.length){box.style.display='none'; return;}
+    box.appendChild(el('div','⚠ فيه بيانات مشابهة موجودة بالفعل:','font-weight:700;margin-bottom:.3rem'));
+    ms.forEach(function(m){
+      if(m.strong){strong=true;}
+      var row=el('div',null,'margin:.25rem 0');
+      var nmEl; if(m.url){nmEl=el('a',m.name,'font-weight:700;color:#047857'); nmEl.href=m.url; nmEl.target='_blank'; nmEl.rel='noopener';} else {nmEl=el('b',m.name);}
+      row.appendChild(nmEl);
+      row.appendChild(el('span',' · '+m.sub+(m.phone?' · '+m.phone:'')+' ('+m.reason+')','color:#64748b'));
+      box.appendChild(row);
+    });
+    if(strong){
+      var lab=el('label',null,'display:flex;gap:.4rem;align-items:center;margin-top:.5rem;font-weight:700');
+      chk=document.createElement('input'); chk.type='checkbox';
+      chk.onchange=function(){hid.value=chk.checked?'1':'';};
+      lab.appendChild(chk); lab.appendChild(document.createTextNode('ده شخص مختلف، أضيفه برضه'));
+      box.appendChild(lab);
+    }
+    box.style.display='block';
+  }
+  function run(){
+    var my=++seq;
+    var q='phone='+encodeURIComponent(ph.value)+'&email='+encodeURIComponent(em?em.value:'')+'&name='+encodeURIComponent(nm?nm.value:'');
+    fetch("{{ url_for('leads.dup_check') }}?"+q,{credentials:'same-origin'}).then(function(r){return r.json();})
+      .then(function(d){ if(my===seq){draw(d.matches||[]);} }).catch(function(){});
+  }
+  function sched(){clearTimeout(timer); timer=setTimeout(run,450);}
+  [ph,em,nm].forEach(function(i){ if(i){i.addEventListener('input',sched);} });
+  ph.form.addEventListener('submit',function(e){
+    if(strong&&!(chk&&chk.checked)){e.preventDefault(); box.scrollIntoView({block:'center'});}
+  });
+})();
+</script>
+{% endif %}
 {% endblock %}

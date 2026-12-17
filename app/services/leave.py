@@ -9,7 +9,9 @@ in between needs a per-day attendance roster.
 """
 import logging
 from calendar import monthrange
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+
+from sqlalchemy.exc import IntegrityError
 from decimal import Decimal
 from app import db
 from app.models import (
@@ -93,6 +95,67 @@ def update_leave_type(lt, *, name=None, accrual_per_month=None,
     return lt
 
 
+def set_leave_balance(employee, leave_type, year, *, balance_days,
+                      actor_id=None):
+    """MARSOUD — admin override for an employee's leave balance.
+
+    Use case: Abdelhamid raised "مرضية" max from 3 to 30 but employees
+    still couldn't book one because the LEAVE TYPE cap is separate
+    from the per-employee BALANCE. This function lets an HR-permitted
+    user grant or correct a specific balance directly.
+
+    Caps the value at the leave type's max_balance so it can't exceed
+    the policy ceiling. Idempotent — safe to call repeatedly.
+    """
+    bal_dec = Decimal(str(max(0, float(balance_days))))
+    if leave_type.max_balance and bal_dec > leave_type.max_balance:
+        bal_dec = leave_type.max_balance
+    row = LeaveBalance.query.filter_by(
+        employee_id=employee.id, leave_type_id=leave_type.id, year=year,
+    ).first()
+    if not row:
+        row = LeaveBalance(
+            employee_id=employee.id, leave_type_id=leave_type.id,
+            year=year, balance_days=bal_dec, used_days=Decimal("0"),
+        )
+        db.session.add(row)
+    else:
+        row.balance_days = bal_dec
+    db.session.commit()
+    return row
+
+
+def apply_max_balance_to_all(leave_type, year=None, *, actor_id=None):
+    """MARSOUD — bulk-grant the leave type's max_balance to every active
+    employee for `year`. Only RAISES existing balances, never lowers them
+    (so it can't accidentally erase manual grants higher than the cap).
+
+    Solves Abdelhamid's exact workflow: he bumped 'مرضية' max from 3→30
+    expecting employees to be able to book — but per-employee balances
+    don't move automatically. This is the one-click "yes, apply that
+    increase to everyone" button.
+    """
+    year = year or date.today().year
+    target = leave_type.max_balance or Decimal("0")
+    employees = Employee.query.filter_by(
+        company_id=leave_type.company_id,
+        status=EmployeeStatus.ACTIVE,
+    ).all()
+    bumped = 0
+    for emp in employees:
+        ensure_employee_balances(emp, year=year)
+        bal = LeaveBalance.query.filter_by(
+            employee_id=emp.id, leave_type_id=leave_type.id, year=year,
+        ).first()
+        if not bal:
+            continue
+        if (bal.balance_days or Decimal("0")) < target:
+            bal.balance_days = target
+            bumped += 1
+    db.session.commit()
+    return bumped
+
+
 def ensure_employee_balances(employee, year=None):
     """Make sure a LeaveBalance row exists for (employee, each active type, year).
 
@@ -169,7 +232,7 @@ def create_exception(*, company_id, employee_id, date_, type_, duration_hours=No
         except KeyError:
             raise LeaveError("نوع الاستثناء غير صالح")
 
-    existing = AttendanceException.query.filter_by(
+    existing = active_exceptions().filter_by(
         employee_id=employee_id, date=date_,
     ).first()
     if existing:
@@ -189,22 +252,157 @@ def create_exception(*, company_id, employee_id, date_, type_, duration_hours=No
         leave_request_id=leave_request_id, created_by=created_by,
     )
     db.session.add(ex)
-    db.session.commit()
+    try:
+        db.session.commit()
+    except IntegrityError:
+        # MARSOUD-EXCEPTION-AUDIT — the duplicate check above only sees
+        # ACTIVE rows, but the table's UNIQUE(employee_id, date) counts
+        # cancelled ones too. So a day whose exception was cancelled
+        # still refuses a replacement, and it refused it as a raw
+        # IntegrityError — which no caller catches. Every one of them
+        # handles LeaveError, so this surfaced as a 500 on the check-in
+        # endpoint and would have killed the nightly absence sweep.
+        #
+        # Converted here rather than at each call site: the constraint is
+        # the database's, so the service that talks to it is what should
+        # translate it.
+        db.session.rollback()
+        raise LeaveError(
+            "يوجد استثناء ملغى لهذا اليوم — لا يمكن تسجيل استثناء جديد "
+            "لنفس اليوم قبل معالجته.")
     return ex
 
 
-def delete_exception(exception):
-    """Refuse to delete if attached to a LeaveRequest — the user must cancel
-    the request instead (which deletes its exceptions as a side effect)."""
+def create_exception_range(*, company_id, employee_id, date_from,
+                            date_to, type_, duration_hours=None,
+                            note=None, created_by=None,
+                            rest_weekdays=None, max_days=90):
+    """MARSOUD-ATTENDANCE-RANGE (Batch 9 Ticket 5, 2026-08-01)
+    — bulk-create one AttendanceException per non-rest day in
+    the [date_from, date_to] inclusive range. Skips days that
+    already have an exception for the same employee (no
+    overwrite). Refuses if:
+      · date_to < date_from
+      · range > max_days (safety cap)
+    Returns a summary dict {created, skipped_weekend,
+    skipped_existing, dates_created}.
+    """
+    if date_to is None or date_to == date_from:
+        # Degenerates to a single-day create — delegate.
+        ex = create_exception(company_id=company_id,
+                                employee_id=employee_id,
+                                date_=date_from, type_=type_,
+                                duration_hours=duration_hours,
+                                note=note, created_by=created_by)
+        return {"created": 1, "skipped_weekend": 0,
+                "skipped_existing": 0,
+                "dates_created": [date_from]}
+    if date_to < date_from:
+        raise LeaveError(
+            "تاريخ النهاية لازم يكون بعد أو يساوي تاريخ البداية")
+    span = (date_to - date_from).days + 1
+    if span > max_days:
+        raise LeaveError(
+            f"الفترة أطول من الحد المسموح ({max_days} يوم)")
+
+    from datetime import timedelta as _td
+    rest = set(rest_weekdays or ())
+    created = 0
+    skipped_weekend = 0
+    skipped_existing = 0
+    dates_created = []
+    # Resolve the enum ONCE so every insert uses the same value.
+    if not isinstance(type_, AttendanceExceptionType):
+        try:
+            type_ = AttendanceExceptionType[type_]
+        except KeyError:
+            raise LeaveError("نوع الاستثناء غير صالح")
+    if type_ == AttendanceExceptionType.LATE:
+        # LATE per-day doesn't really make sense in a range —
+        # refuse rather than silently apply the same hours to
+        # every day.
+        raise LeaveError(
+            "نوع 'تأخير' مايتسجّلش لفترة زمنية — سجله يوم بيوم")
+
+    day = date_from
+    while day <= date_to:
+        if day.weekday() in rest:
+            skipped_weekend += 1
+        else:
+            already = active_exceptions().filter_by(
+                employee_id=employee_id, date=day).first()
+            if already:
+                skipped_existing += 1
+            else:
+                db.session.add(AttendanceException(
+                    company_id=company_id,
+                    employee_id=employee_id,
+                    date=day, type=type_,
+                    duration_hours=None,
+                    note=(note or "").strip() or None,
+                    created_by=created_by,
+                ))
+                created += 1
+                dates_created.append(day)
+        day = day + _td(days=1)
+    if created:
+        db.session.commit()
+    return {"created": created,
+            "skipped_weekend": skipped_weekend,
+            "skipped_existing": skipped_existing,
+            "dates_created": dates_created}
+
+
+# ─── MARSOUD-EXCEPTION-AUDIT (2026-08-05) ───────────────────────────────
+def active_exceptions():
+    """Every query that feeds payroll goes through here.
+
+    A cancelled exception must stop costing the employee money. The
+    filter is one line, which is exactly why it needs a single home —
+    scattered copies are how one of them ends up missing and a cancelled
+    absence quietly keeps deducting a day's pay.
+
+    The UI deliberately does NOT use this: a cancelled row stays visible
+    in the attendance screen marked ملغى, because hiding it would defeat
+    the audit trail this ticket exists to create.
+    """
+    return AttendanceException.query.filter(
+        AttendanceException.is_cancelled.is_(False))
+
+
+def cancel_exception(exception, *, reason, actor_id=None):
+    """Soft-delete: stamp who cancelled it, when, and why.
+
+    Replaces the old hard delete. A reason is required — "someone removed
+    a day's deduction and nobody knows why" is the exact situation this
+    ticket is about.
+    """
+    reason = (reason or "").strip()
+    if not reason:
+        raise LeaveError("سبب الإلغاء مطلوب")
     if exception.leave_request_id:
         raise LeaveError(
             "هذا الاستثناء مرتبط بطلب إجازة معتمد — ألغِ الطلب أولاً ليحذف معه."
         )
-    db.session.delete(exception)
+    if exception.is_cancelled:
+        raise LeaveError("هذا الاستثناء ملغى بالفعل")
+    exception.is_cancelled = True
+    exception.cancel_reason = reason
+    exception.cancelled_by = actor_id
+    exception.cancelled_at = datetime.utcnow()
     db.session.commit()
+    return exception
 
 
-def exceptions_in_period(company_id, year, month, employee_id=None):
+def delete_exception(exception, *, reason=None, actor_id=None):
+    """MARSOUD-EXCEPTION-AUDIT — no longer deletes. Kept under the old
+    name so existing callers keep working, but it now cancels, which
+    means a reason is required."""
+    return cancel_exception(exception, reason=reason, actor_id=actor_id)
+
+
+def exceptions_in_period(company_id, year, month, employee_id=None,
+                         include_cancelled=False):
     """Return all AttendanceException rows that fall within (year, month) for
     the given company (optionally narrowed to one employee).
 
@@ -213,7 +411,12 @@ def exceptions_in_period(company_id, year, month, employee_id=None):
     days_in_month = monthrange(year, month)[1]
     start = date(year, month, 1)
     end = date(year, month, days_in_month)
-    q = AttendanceException.query.filter(
+    # MARSOUD-EXCEPTION-AUDIT — excluding cancelled rows is the DEFAULT,
+    # so any future report is safe without thinking about it. The HR
+    # attendance screen opts in, because the whole point of cancelling
+    # rather than deleting is that the row stays visible.
+    q = (AttendanceException.query if include_cancelled
+         else active_exceptions()).filter(
         AttendanceException.company_id == company_id,
         AttendanceException.date >= start,
         AttendanceException.date <= end,
@@ -228,30 +431,55 @@ def attendance_deductions(employee_id, year, month):
     {absence_days, late_days, approved_days, paid_leave}.
 
     HR-07 plugs this into run_payroll.
+
+    MARSOUD-VIOLATION-POLICY (2026-08-05) — ticket 6. Absence rates and
+    late-minute forgiveness now come from AttendanceViolationPolicy.
+
+    THE NO-POLICY BRANCH IS UNCHANGED FROM PRE-BATCH BEHAVIOUR. A
+    company that has never defined a violation policy resolves to None,
+    each ABSENT / UNPAID_LEAVE still counts 1.0 day, late_days still
+    aggregates ex.deduction_days() the same way, and the dict returned
+    is byte-for-byte what run_payroll saw before this edit. That is the
+    acceptance criterion. Any change to the values in the None branch
+    breaks the guarantee — leave them alone.
     """
+    from app.services.violation import resolve_violation_policy_for_employee
+    from app.services.payroll import compute_late_deduction
+
     days_in_month = monthrange(year, month)[1]
     start = date(year, month, 1)
     end = date(year, month, days_in_month)
-    rows = AttendanceException.query.filter(
+    rows = active_exceptions().filter(
         AttendanceException.employee_id == employee_id,
         AttendanceException.date >= start,
         AttendanceException.date <= end,
     ).all()
 
+    policy = resolve_violation_policy_for_employee(employee_id)
+
     absence_days = 0.0
-    late_days = 0.0
     approved_days = 0.0
     has_any = False
     for ex in rows:
         has_any = True
-        if ex.type == AttendanceExceptionType.ABSENT:
-            absence_days += 1.0
-        elif ex.type == AttendanceExceptionType.UNPAID_LEAVE:
-            absence_days += 1.0
-        elif ex.type == AttendanceExceptionType.LATE:
-            late_days += ex.deduction_days()
+        if ex.type in (AttendanceExceptionType.ABSENT,
+                       AttendanceExceptionType.UNPAID_LEAVE):
+            if policy is None:
+                absence_days += 1.0                     # pre-batch value
+            elif ex.is_excused:
+                absence_days += float(
+                    policy.absence_excused_deduction_days or 0)
+            else:
+                absence_days += float(
+                    policy.absence_unexcused_deduction_days or 0)
         elif ex.type == AttendanceExceptionType.APPROVED_LEAVE:
             approved_days += 1.0
+        # LATE rows are aggregated by compute_late_deduction below; they
+        # still count for has_exceptions via the loop above.
+
+    late_days = compute_late_deduction(
+        employee_id, year, month, policy=policy)
+
     return {
         "absence_days": round(absence_days, 2),
         "late_days": round(late_days, 2),
@@ -317,7 +545,7 @@ def submit_leave_request(*, company_id, employee_id, leave_type_id,
     ).first()
     if overlap:
         raise LeaveError("يوجد طلب آخر في فترة متداخلة")
-    exception_clash = AttendanceException.query.filter(
+    exception_clash = active_exceptions().filter(
         AttendanceException.employee_id == employee_id,
         AttendanceException.date >= start_date,
         AttendanceException.date <= end_date,
@@ -354,6 +582,109 @@ def submit_leave_request(*, company_id, employee_id, leave_type_id,
     return req
 
 
+# MARSOUD-TKT-LEAVE-APPROVE-CANCELLED-EXC (2026-08-31) — the leave-
+# approve path used to raw-INSERT one AttendanceException per day,
+# which would trip UNIQUE(employee_id, date) if a CANCELLED row
+# occupied the same day (that constraint counts cancelled rows too —
+# see the "KNOWN GAP" comment on the AttendanceException model).
+# Result: 500 Internal Server Error, leave stayed PENDING.
+#
+# The upsert helper below fixes that: when the day already has a
+# cancelled row, it reactivates that row as the new leave exception
+# (repurposing type + note + leave_request_id + created_by). The
+# original cancel audit (cancelled_by / cancelled_at / cancel_reason)
+# is deliberately KEPT on the row so the trail of "this used to be
+# cancelled ABSENT" survives the conversion. The reactivation event
+# itself lands in the activity log so nothing is silently rewritten.
+def _upsert_leave_exception_for_day(*, company_id, employee_id, date_,
+                                     type_, note, leave_request_id,
+                                     created_by):
+    """Insert a new AttendanceException — or reactivate a cancelled
+    one already occupying this (employee_id, date). Raises LeaveError
+    when an ACTIVE exception blocks the day (real conflict — matches
+    the pre-fix behavior message).
+
+    Returns "created" | "reactivated" | "skipped_already_active"
+    (last one only when the caller's day equals an existing active
+    row NOT associated with this request — kept for the tolerant
+    approve-path skip so an accidental double-approve isn't
+    catastrophic)."""
+    existing = (db.session.query(AttendanceException)
+                .filter_by(employee_id=employee_id, date=date_)
+                .first())
+
+    if existing is None:
+        db.session.add(AttendanceException(
+            company_id=company_id, employee_id=employee_id,
+            date=date_, type=type_, note=note,
+            leave_request_id=leave_request_id,
+            created_by=created_by,
+        ))
+        return "created"
+
+    if not existing.is_cancelled:
+        # If the same leave request already owns this row (idempotent
+        # re-approve or a retry after a partial failure), do NOT
+        # refuse — treat as already-approved for that day.
+        if (existing.leave_request_id
+                and existing.leave_request_id == leave_request_id):
+            return "skipped_already_active"
+        raise LeaveError(
+            "يوجد استثناء مسجل بالفعل لهذا الموظف في نفس اليوم")
+
+    # Cancelled row occupies the day — reactivate it as the new
+    # leave. Preserve cancel audit (who cancelled, when, why); this
+    # is intentional — the ticket requires the audit trail survive.
+    old_type_value = getattr(existing.type, "value", str(existing.type))
+    old_note = existing.note
+    old_leave_request_id = existing.leave_request_id
+    existing.type = type_
+    existing.note = note
+    existing.leave_request_id = leave_request_id
+    existing.created_by = created_by     # the reviewer who reactivated
+    existing.duration_hours = None       # leave rows never have hours
+    existing.is_cancelled = False
+    # Deliberately NOT clearing cancelled_by / cancelled_at /
+    # cancel_reason — those describe the pre-reactivation state and
+    # form the historical audit trail per the ticket's DoD.
+
+    try:
+        from app.services.activity import log_action
+        new_type_value = getattr(type_, "value", str(type_))
+        log_action(
+            action_type="UPDATE",
+            entity_type="attendance_exception",
+            entity_id=existing.id,
+            entity_label=(f"إعادة تنشيط استثناء {date_} من "
+                          f"{old_type_value} ملغى إلى {new_type_value}"),
+            company_id=company_id,
+            extra_data={
+                "old": {
+                    "type": old_type_value,
+                    "note": old_note,
+                    "leave_request_id": old_leave_request_id,
+                    "is_cancelled": True,
+                },
+                "new": {
+                    "type": new_type_value,
+                    "note": note,
+                    "leave_request_id": leave_request_id,
+                    "is_cancelled": False,
+                },
+                "preserved_cancel_audit": {
+                    "cancelled_by": existing.cancelled_by,
+                    "cancelled_at": (existing.cancelled_at.isoformat()
+                                      if existing.cancelled_at else None),
+                    "cancel_reason": existing.cancel_reason,
+                },
+            },
+        )
+    except Exception:
+        # Never let activity-log failure block the approval flow.
+        pass
+    return "reactivated"
+
+
 def approve_leave_request(req, *, reviewer_id, review_note=None):
     """Approve a PENDING request: deduct used_days, create AttendanceExceptions
     for every day in the range, link them back to the request."""
@@ -378,9 +709,10 @@ def approve_leave_request(req, *, reviewer_id, review_note=None):
             raise LeaveError("الرصيد غير كافٍ — قد يكون استُهلك بعد تقديم الطلب")
         bal.used_days = Decimal(str(round(new_used, 2)))
 
-    # Create one AttendanceException per working day in the inclusive range.
-    # Rest days (per company config — default Fri/Sat) are skipped — they don't
-    # consume balance and don't count toward absence in payroll.
+    # Create/reactivate one AttendanceException per working day in the
+    # inclusive range. Rest days (per company config — default Fri/Sat)
+    # are skipped — they don't consume balance and don't count toward
+    # absence in payroll.
     ex_type = (AttendanceExceptionType.APPROVED_LEAVE
                if lt.is_paid else AttendanceExceptionType.UNPAID_LEAVE)
     rest = _company_rest_weekdays(req.company)
@@ -390,21 +722,15 @@ def approve_leave_request(req, *, reviewer_id, review_note=None):
         if _is_rest_day(d, rest_weekdays=rest):
             d += timedelta(days=1)
             continue
-        # Be tolerant: if for any reason an exception already exists on this
-        # day, skip it (we'd already refused the request earlier — this is
-        # defensive only).
-        exists = AttendanceException.query.filter_by(
-            employee_id=req.employee_id, date=d,
-        ).first()
-        if not exists:
-            db.session.add(AttendanceException(
-                company_id=req.company_id,
-                employee_id=req.employee_id,
-                date=d, type=ex_type,
-                note=(req.reason or "")[:140] or None,
-                leave_request_id=req.id,
-                created_by=reviewer_id,
-            ))
+        outcome = _upsert_leave_exception_for_day(
+            company_id=req.company_id,
+            employee_id=req.employee_id,
+            date_=d, type_=ex_type,
+            note=(req.reason or "")[:140] or None,
+            leave_request_id=req.id,
+            created_by=reviewer_id,
+        )
+        if outcome in ("created", "reactivated"):
             created += 1
         d += timedelta(days=1)
 
@@ -447,6 +773,13 @@ def cancel_leave_request(req, *, reviewer_id, review_note=None):
             bal.used_days = Decimal(str(round(new_used, 2)))
 
     if was_approved:
+        # MARSOUD-EXCEPTION-AUDIT — still a HARD delete, deliberately.
+        # These rows were generated BY the approval, not entered by a
+        # person, so removing them is the exact inverse of creating them
+        # and there is no human judgement to record. The LeaveRequest
+        # itself carries the audit trail (status, reviewer, timestamp).
+        # Soft-cancelling them would also leave them blocking the day
+        # against a future exception for no reason.
         AttendanceException.query.filter_by(leave_request_id=req.id).delete()
 
     req.status = LeaveRequestStatus.CANCELLED

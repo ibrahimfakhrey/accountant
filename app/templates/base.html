@@ -3,11 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>{% block title %}مرصود — نظام المحاسبة الذكي{% endblock %}</title>
+<title>{% block title %}مرصود — نظام إدارة أعمال متكامل للشركات{% endblock %}</title>
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="https://unpkg.com/htmx.org@1.9.12"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Cairo:wght@300;400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script>
 tailwind.config = {
   theme: {
@@ -34,25 +34,58 @@ tailwind.config = {
   },
 };
 </script>
+{# MARSOUD-UI-DESIGN-SYSTEM (2026-08-18) — TKT-06/07/08/09.
+   Central design tokens (--ms-* CSS vars) + shared primitives
+   (.empty-state, .htmx-indicator, .stat-tile, .page-header).
+   MUST load before the inline <style> block below so any rule
+   in that block can consume the variables. #}
+{% include '_design_tokens.html' %}
 <style>
   body {
-    font-family: 'Cairo', sans-serif;
-    background: linear-gradient(180deg, #FFFFFF 0%, #F0F7FF 100%);
+    font-family: 'IBM Plex Sans Arabic', 'Cairo', sans-serif;
+    /* MARSOUD-TKT-P1-TOKENS — body ground now consumes --ms-app-bg from
+       _design_tokens.html so a single tokens edit swings the shell for
+       both tenant + admin. Value is byte-identical to the previous
+       inline gradient. */
+    background: var(--ms-app-bg);
     min-height: 100vh;
     color: #0F172A;
-    overflow-x: hidden;  /* MARSOUD-33 — guard against any rogue mobile overflow */
   }
   .gradient-heading {
-    background: linear-gradient(135deg, #0A2540 0%, #2563EB 100%);
+    /* MARSOUD-TKT-P1-TOKENS — end stop now via --ms-brand. The origin
+       stop #065F46 is one shade darker than --ms-brand-dark (#047857)
+       and has no matching token today, so it stays inline; a follow-up
+       ticket can add --ms-brand-darker if this pattern spreads. */
+    background: linear-gradient(135deg, #065F46 0%, var(--ms-brand) 100%);
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
   }
   .nav-link.active {
-    background: rgba(255,255,255,0.08);
-    color: white;
-    border-right: 3px solid #3B82F6;
+    /* MARSOUD-TKT-P1-TOKENS — three brand hexes → --ms-brand tokens.
+       Byte-identical output. */
+    background: var(--ms-brand-tint);
+    color: var(--ms-brand);
+    font-weight: 700;
+    border-right: 3px solid var(--ms-brand);
   }
+
+  .section-body { overflow: hidden; transition: max-height 0.3s ease, opacity 0.2s ease; max-height: 2000px; opacity: 1; }
+  .section-collapsed { max-height: 0 !important; opacity: 0; }
+  .section-chevron { display: inline-block; }
+  .section-collapsed-chevron { transform: rotate(-90deg); }
+  .sidebar-section { border-bottom: 1px solid rgba(148,163,184,0.08); padding-bottom: 2px; }
+  .sidebar-section:last-of-type { border-bottom: none; }
+  .section-body .nav-link.active {
+    /* MARSOUD-TKT-P1-TOKENS — border/text via tokens. The tint rgba is
+       a translucent form of --ms-brand-mid; no rgba-form token today,
+       so left inline. */
+    background: rgba(16,185,129,0.12);
+    border-right: 3px solid var(--ms-brand-mid);
+    color: var(--ms-brand);
+    font-weight: 600;
+  }
+
   /* RTL scrollbar */
   ::-webkit-scrollbar { width: 8px; height: 8px; }
   ::-webkit-scrollbar-track { background: #F1F5F9; }
@@ -65,14 +98,25 @@ tailwind.config = {
     to { opacity: 1; transform: translateY(0); }
   }
 
+  /* MARSOUD-DASH-SHELL — the top-bar user menu is a <details>. Tailwind's
+     list-none handles Firefox; WebKit needs its own marker killed, at
+     every width (not inside the mobile media query below). */
+  #user-menu > summary::-webkit-details-marker { display: none; }
+  #user-menu > summary::marker { content: ""; }
+
   .card { background: white; border: 1px solid #E2E8F0; border-radius: 16px; }
   .btn-primary {
-    background: linear-gradient(135deg, #0A2540 0%, #1B3A5C 100%);
+    /* MARSOUD-TKT-P1-TOKENS — gradient stops now via --ms-brand tokens.
+       Path A: the tokens file's brand values were updated to match this
+       primitive's actual literals, so this rule produces byte-identical
+       output today; from now on a rebrand touches _design_tokens.html
+       only. */
+    background: linear-gradient(135deg, var(--ms-brand-dark) 0%, var(--ms-brand) 100%);
     color: white; padding: 0.625rem 1.25rem; border-radius: 12px;
     font-weight: 600; transition: all 0.2s; display: inline-flex;
     align-items: center; gap: 0.5rem;
   }
-  .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 8px 20px -6px rgba(10, 37, 64, 0.4); }
+  .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 8px 20px -6px rgba(5, 150, 105, 0.4); }
   .btn-secondary {
     background: white; color: #0A2540; padding: 0.625rem 1.25rem; border-radius: 12px;
     font-weight: 600; border: 1px solid #E2E8F0; transition: all 0.2s;
@@ -88,6 +132,20 @@ tailwind.config = {
   .btn-danger {
     background: #EF4444; color: white; padding: 0.5rem 1rem; border-radius: 10px;
     font-weight: 600; font-size: 0.875rem;
+  }
+  /* MARSOUD-TKT-P2-A11Y (2026-08-28) — visible keyboard focus.
+     `.input:focus` had a ring, none of the buttons or nav rows did.
+     `:focus-visible` (not `:focus`) so mouse users don't see a ring on
+     click — only keyboard users get it. Green because it's brand;
+     3px + 2px offset because that's the WCAG 2.4.11 minimum size that
+     still passes when a hover state is also applied. */
+  .btn-primary:focus-visible,
+  .btn-secondary:focus-visible,
+  .btn-accent:focus-visible,
+  .btn-danger:focus-visible,
+  .nav-link:focus-visible {
+    outline: 3px solid var(--ms-brand);
+    outline-offset: 2px;
   }
   .input, .select, .textarea {
     width: 100%; padding: 0.625rem 0.875rem; border: 1px solid #E2E8F0;
@@ -109,83 +167,443 @@ tailwind.config = {
   table.data-table { width: 100%; border-collapse: collapse; }
   table.data-table thead th {
     background: #F8FAFC; color: #475569; font-weight: 600; font-size: 0.875rem;
-    padding: 0.75rem 1rem; text-align: right; border-bottom: 1px solid #E2E8F0;
+    padding: 0.75rem 1rem;
+    /* MARSOUD-TABLE-ALIGN — was `text-align: right` (physical). Body
+       cells default to `text-align: start` (logical). In RTL both
+       resolve to "right", so visually they matched — but the
+       computed values differed, which meant explicit `.text-*`
+       overrides on tbody cells didn't cascade the same way as on
+       th cells. `start` here makes header + body cascade identically
+       so the source-level `.text-end` / `.text-center` overrides
+       below always apply symmetrically. */
+    text-align: start;
+    border-bottom: 1px solid #E2E8F0;
   }
   table.data-table tbody td {
     padding: 0.875rem 1rem; border-bottom: 1px solid #F1F5F9; font-size: 0.9rem;
   }
   table.data-table tbody tr:hover { background: #F8FAFC; }
+
+  /* MARSOUD-TABLE-ALIGN (2026-07-08) — headers and body cells were
+     visibly out of alignment in numeric columns. Root cause:
+     Tailwind's `.text-end` maps to `text-align: end`, which is a
+     LOGICAL property — in RTL it resolves to left. That flipped
+     the Arabic header text to end at the LEFT edge of the column,
+     while the LTR numeric value still ended at the RIGHT edge of
+     its own glyph run — so the header's visual end and the
+     value's visual end never coincided.
+
+     Fix at the source, not per page: within `.data-table`, force
+     both `.text-end` and `.text-start` to their PHYSICAL twins
+     (right / left). Now header text and body values share the
+     same right edge, so column labels sit directly above their
+     data. Also flip numeric-body cells to `direction: ltr` so
+     the sign (`+` / `-`) always renders on the right of the
+     digits regardless of the surrounding RTL context. */
+  table.data-table thead th.text-end,
+  table.data-table tbody td.text-end {
+    text-align: right !important;
+  }
+  table.data-table thead th.text-start,
+  table.data-table tbody td.text-start {
+    text-align: left !important;
+  }
+  table.data-table thead th.text-center,
+  table.data-table tbody td.text-center {
+    text-align: center !important;
+  }
+  /* MARSOUD-TABLE-ALIGN follow-up 2 (2026-07-09) — some templates
+     use the older Tailwind physical classes .text-left / .text-right
+     directly. Without an explicit override here, my `thead th
+     text-align: start` default has higher specificity (element +
+     class beats class alone) and silently reverts the intent, so
+     the header ends up at RIGHT in RTL while the body cell sits
+     at LEFT — a giant visual gap. Reported on /crm/campaigns
+     "قيمة متوقعة" column. Force both to their physical twins
+     symmetrically like we already do for logical .text-end /
+     .text-start. */
+  table.data-table thead th.text-left,
+  table.data-table tbody td.text-left {
+    text-align: left !important;
+  }
+  table.data-table thead th.text-right,
+  table.data-table tbody td.text-right {
+    text-align: right !important;
+  }
+  table.data-table tbody td.font-mono.text-end,
+  table.data-table tbody td.font-mono.text-right {
+    direction: ltr;
+    unicode-bidi: embed;
+  }
+  /* MARSOUD-REPORTS-BIDI-01 (2026-09-29) — same fix, wider surface.
+     The five flex/card report screens (balance_sheet.html,
+     consolidated_balance.html, cash_flow.html, cashier_sales.html,
+     consolidated_income.html) render amounts inside
+     `<span class="font-mono">` / `<div class="font-mono">` — NOT
+     inside a `td` — so the rule above never touched them. Any
+     negative balance was rendered "1,234.56-" (sign trailing) in
+     RTL context because the parent stayed direction:rtl. Widening
+     the selector to any font-mono span/div inside a report body
+     fixes the balance sheet on screen the same way the audit did
+     for tables. */
+  .rich-text-display span.font-mono,
+  .rich-text-display div.font-mono,
+  main span.font-mono,
+  main div.font-mono {
+    direction: ltr;
+    unicode-bidi: embed;
+    display: inline-block;
+  }
+  /* MARSOUD-TABLE-ALIGN follow-up (2026-07-08 evening) — cells with
+     an inline dir="ltr" (emails, phone numbers, foreign codes,
+     SKUs) sit at the LEFT of their column in LTR flow, but their
+     Arabic headers stay on the RIGHT. Pull the LTR content back
+     to physical right so both share the same edge.  Reported on
+     /crm/contacts/. */
+  table.data-table tbody td[dir="ltr"] {
+    text-align: right;
+  }
+
+  /* MARSOUD-42 — full sidebar hide/show toggle.
+     - On desktop: when body has .sidebar-hidden, slide the sidebar off-
+       screen (right side, RTL) and remove margin from main so the
+       content fills the full width.
+     - On mobile (md: ≤768px): sidebar always overlays the content; we
+       keep `mr-0` so it doesn't take layout space, and we use the
+       backdrop click to close. The `.sidebar-open-mobile` class shows
+       it sliding in from the right. */
+  .sidebar-aside { transition: transform 250ms ease; }
+  .sidebar-main { transition: margin 250ms ease; }
+  body.sidebar-hidden .sidebar-aside { transform: translateX(100%); }
+  body.sidebar-hidden .sidebar-main { margin-right: 0 !important; }
+  /* MARSOUD-MOBILE-RESPONSIVE (2026-07-05) — the flex layout put
+     <main class="flex-1"> next to the fixed sidebar. Tailwind's
+     flex-1 leaves `min-width: auto`, so the flex item cannot shrink
+     below its intrinsic content width. When a wide list page (many
+     nowrap columns) sits inside, main balloons to ~820px on a 390px
+     phone. Body's `overflow-x: hidden` hides it visually but the
+     content is drawn off-screen to the left and looks empty.
+     `min-width: 0` is the standard flexbox escape hatch. */
+  #main-content { min-width: 0; }
+
+  @media (max-width: 767px) {
+    /* On mobile, hide the sidebar by default — only show via toggle. */
+    .sidebar-aside { transform: translateX(100%); }
+    .sidebar-main { margin-right: 0 !important; }
+    body.sidebar-open-mobile .sidebar-aside { transform: translateX(0); }
+
+    /* Mobile responsive fixes:
+       1. Body overflow-x:hidden absorbs the translated-off-screen
+          sidebar so it doesn't extend scrollWidth.
+       2. Cards get max-width: 100% + overflow-x hidden so a wide
+          table inside can't push its card wider than the viewport.
+          Individual data-tables then scroll horizontally INSIDE
+          their card via overflow-x: auto.
+       3. Header padding shrinks so the page title doesn't wrap.
+       4. Card padding shrinks so content gets more horizontal room. */
+    html, body { overflow-x: hidden; max-width: 100vw; }
+    .card { padding: 1rem !important; max-width: 100%; overflow-x: hidden;
+            position: relative; }
+
+    /* MARSOUD-MOBILE-SWIPE-TABLES (Ibrahim 2026-07-05)
+       Phase 2 — tables horizontal-scroll on mobile with the identifier
+       column pinned to the visual start (right in RTL). The scroll
+       container is a `.table-scroll` div wrapping ONLY the table (auto-
+       inserted at page load by JS below) so the filter form above the
+       table doesn't drift off when the user swipes. */
+    .table-scroll {
+      max-width: 100%; overflow-x: auto; overflow-y: hidden;
+      position: relative;
+      -webkit-overflow-scrolling: touch;
+    }
+    .table-scroll table.data-table {
+      display: table; width: max-content; min-width: 100%;
+      white-space: nowrap;
+    }
+    table.data-table thead th,
+    table.data-table tbody td {
+      padding: 0.75rem 0.75rem; font-size: 0.8rem;
+    }
+    /* Sticky identifier columns — RTL: pin the first TWO columns to
+       the RIGHT edge (visual start). Some tables have a checkbox in
+       col 1 (journals bulk-select); the identifier is then in col 2.
+       Others have the identifier in col 1. Pinning both covers both
+       cases. `--sticky-c1-w` is set by JS at wrap time to the exact
+       measured width of column 1 so col 2 pins right against it. */
+    .table-scroll { --sticky-c1-w: 0px; }
+    .table-scroll table.data-table thead th:first-child,
+    .table-scroll table.data-table tbody td:first-child {
+      position: sticky; right: 0; z-index: 2;
+      background: #fff;
+    }
+    .table-scroll table.data-table thead th:nth-child(2),
+    .table-scroll table.data-table tbody td:nth-child(2) {
+      position: sticky; right: var(--sticky-c1-w); z-index: 2;
+      background: #fff;
+      box-shadow: -6px 0 8px -6px rgba(15, 23, 42, 0.12);
+      font-weight: 600;
+    }
+    .table-scroll table.data-table thead th:first-child,
+    .table-scroll table.data-table thead th:nth-child(2) { background: #F8FAFC; }
+    .table-scroll table.data-table tbody tr:hover td:first-child,
+    .table-scroll table.data-table tbody tr:hover td:nth-child(2) { background: #F8FAFC; }
+
+    /* Swipe hint — fading gradient on the LEFT (RTL: away) edge tells
+       the user there's more off-screen. Fades to nothing once they've
+       actually scrolled (see JS below sets .swiped). */
+    .table-scroll::after {
+      content: "";
+      position: absolute; top: 0; bottom: 0; left: 0; width: 24px;
+      background: linear-gradient(to left, transparent, rgba(248,250,252,0.95));
+      pointer-events: none;
+      z-index: 3;
+      transition: opacity 200ms ease;
+    }
+    .table-scroll.swiped::after { opacity: 0; }
+
+    /* Small "← اسحب" pill fades away after 4s or on first scroll. */
+    .table-scroll::before {
+      content: "← اسحب لباقي الأعمدة";
+      position: absolute; bottom: 8px; left: 12px;
+      font-size: 10px; color: #64748B; opacity: 0.85;
+      background: rgba(241, 245, 249, 0.95);
+      padding: 3px 8px; border-radius: 999px;
+      pointer-events: none;
+      z-index: 4;
+      animation: mrs-fade-hint 4s ease-in-out forwards;
+    }
+    .table-scroll.swiped::before { opacity: 0 !important; }
+    @keyframes mrs-fade-hint {
+      0%, 60% { opacity: 0.85; }
+      100% { opacity: 0; }
+    }
+    /* Make the topbar fit smaller screens */
+    header > div { padding-left: 0.75rem !important; padding-right: 0.75rem !important; }
+    header h1 { font-size: 1rem !important; }
+    /* KPI / stat grids that cram 3-4 cols default to 2 on phone */
+    main .grid.grid-cols-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    main .grid.grid-cols-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    main .grid.grid-cols-5 { grid-template-columns: repeat(1, minmax(0, 1fr)); }
+    /* MARSOUD-MOBILE-FIX — grid-cols-6 and grid-cols-7 (used by the
+       leads Kanban stat row + admin audit form + companies plan
+       overview) were crushing to 40-50px columns on phone. */
+    main .grid.grid-cols-6 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    main .grid.grid-cols-7 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    /* Filter/search rows that use flex-wrap sometimes leave their
+       flex-grow child at 260px+ min-width. Cap it at 100% so it
+       doesn't force horizontal overflow inside the card. */
+    form.flex-wrap > * { max-width: 100%; }
+
+    /* MARSOUD-MOBILE-LEADS-POLISH (Ibrahim 2026-07-05)
+       Phase 3 UX helpers, reusable across pages.
+
+       1. Pill-strip — turn a wide grid of stat cards into a single
+       horizontal-scrolling row of pills. Applied on mobile only. The
+       desktop grid classes (grid-cols-*) still hold above 768px. */
+    .mobile-pill-strip {
+      display: flex !important;
+      grid-template-columns: none !important;
+      overflow-x: auto; gap: 0.5rem !important;
+      scroll-snap-type: x mandatory;
+      -webkit-overflow-scrolling: touch;
+      padding-bottom: 0.25rem;
+      margin-inline: -0.75rem; padding-inline: 0.75rem;
+    }
+    .mobile-pill-strip > * {
+      flex: 0 0 auto;
+      min-width: 130px;
+      scroll-snap-align: start;
+      padding: 0.625rem 0.75rem !important;
+    }
+
+    /* 2. Collapsible filter panel — <details class="mobile-collapsible">
+       renders as a normal card on desktop (JS forces open); on mobile
+       it starts collapsed with a "🔍 بحث / فلترة" summary. */
+    details.mobile-collapsible { padding: 0 !important; }
+    details.mobile-collapsible > summary {
+      list-style: none; cursor: pointer;
+      padding: 0.85rem 1rem;
+      font-weight: 600; font-size: 0.9rem;
+      display: flex; align-items: center; justify-content: space-between;
+      color: #0F172A;
+    }
+    details.mobile-collapsible > summary::-webkit-details-marker { display: none; }
+    details.mobile-collapsible > summary::after {
+      content: "▾"; font-size: 0.8em; color: #64748B;
+      transition: transform 200ms;
+    }
+    details.mobile-collapsible[open] > summary::after { transform: rotate(180deg); }
+    details.mobile-collapsible > *:not(summary) { padding: 0 1rem 1rem; }
+
+    /* 3. Kanban position dots — small row of indicator dots above a
+       horizontal-scrolling Kanban board. Highlights the column
+       currently in view. */
+    .kanban-dots {
+      display: flex; justify-content: center; align-items: center;
+      gap: 6px; margin: 4px 0 8px;
+    }
+    .kanban-dots .dot {
+      width: 6px; height: 6px; border-radius: 50%;
+      background: #CBD5E1;
+      transition: background 180ms, transform 180ms;
+    }
+    .kanban-dots .dot.active {
+      background: #059669;
+      transform: scale(1.7);
+    }
+
+    /* 4. Floating filter FAB — fixed bottom-left (RTL: opposite of
+       "back to top") that scrolls to the filter panel + opens it. */
+    .filter-fab {
+      position: fixed;
+      bottom: 20px; left: 16px;
+      z-index: 35;
+      width: 48px; height: 48px;
+      border-radius: 50%;
+      background: #059669; color: #fff;
+      border: none;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.22);
+      font-size: 1.2rem;
+      opacity: 0; pointer-events: none;
+      transform: translateY(8px);
+      transition: opacity 200ms, transform 200ms;
+    }
+    .filter-fab.visible {
+      opacity: 1; pointer-events: auto;
+      transform: translateY(0);
+    }
+  }
+  /* Desktop overrides — collapsible always renders open, summary hidden. */
+  @media (min-width: 768px) {
+    details.mobile-collapsible > summary { display: none; }
+    details.mobile-collapsible > *:not(summary) { padding: 0; }
+    .filter-fab { display: none; }
+    .kanban-dots { display: none; }
+  }
 </style>
 {% block head %}{% endblock %}
+  <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='img/favicon.ico') }}">
+  <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='img/favicon-32.png') }}">
+  <link rel="icon" type="image/png" sizes="16x16" href="{{ url_for('static', filename='img/favicon-16.png') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='img/apple-touch-icon.png') }}">
+  <!-- MARSOUD-META-PIXEL-01 (Abdelhamid 2026-08-07) — base code, fires
+       PageView on every app page (dashboard, verify-pending, choose-plan..).
+       Must stay in base.html (not just landing.html) since those pages
+       live on the tenant subdomain, not marsoud.com. -->
+  <script>
+  !function(f,b,e,v,n,t,s)
+  {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+  n.callMethod.apply(n,arguments):n.queue.push(arguments)};
+  if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
+  n.queue=[];t=b.createElement(e);t.async=!0;
+  t.src=v;s=b.getElementsByTagName(e)[0];
+  s.parentNode.insertBefore(t,s)}(window, document,'script',
+  'https://connect.facebook.net/en_US/fbevents.js');
+  fbq('init', '1356436859976572');
+  fbq('track', 'PageView');
+  </script>
+  <noscript><img height="1" width="1" style="display:none"
+  src="https://www.facebook.com/tr?id=1356436859976572&ev=PageView&noscript=1"
+  /></noscript>
+  {% if session.pop('plan_selected_conversion', False) %}
+  <script>
+  // Fires exactly once — right after a successful /choose-plan POST,
+  // on the first dashboard load that follows it. session.pop (not
+  // .get) guarantees it clears itself so a refresh won't re-fire it.
+  fbq('track', 'CompleteRegistration', {
+    value: {{ session.pop('plan_selected_conversion_value', 0) }},
+    currency: '{{ session.pop('plan_selected_conversion_currency', 'EGP') }}'
+  });
+  </script>
+  {% endif %}
 </head>
 <body class="antialiased">
 
 {% if current_user.is_authenticated %}
+{# MARSOUD-DASH-SHELL (2026-08-04) — `show_agent` used to gate the top-bar
+   agent button and its slide-over panel; both are gone and المحاسب الذكي
+   is now a sidebar row. The same rule still applies, via permission_map
+   ('agent.index': 'agent.use') — which is the point of asking the
+   permission layer rather than hardcoding roles: agent.use already encodes
+   the role list, the plan module and any custom role the owner defines. #}
 <div class="flex min-h-screen">
-  <!-- Mobile backdrop (visible only when sidebar is open on mobile) -->
-  <div id="sidebar-backdrop"
-       class="fixed inset-0 bg-black/40 z-30 hidden md:hidden"
-       onclick="closeSidebar()"></div>
-
-  <!-- Sidebar — slides in from the right on mobile, fixed on desktop -->
-  <aside id="sidebar"
-         class="w-64 bg-navy-900 text-navy-100 flex flex-col fixed h-screen right-0 top-0 shadow-2xl z-40
-                transform translate-x-full md:translate-x-0 transition-transform duration-300">
-    <div class="px-6 py-5 border-b border-white/10">
-      <div class="flex items-center gap-2">
-        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 flex items-center justify-center font-bold text-white">م</div>
+  {# MARSOUD-CHOOSE-PLAN-HIDE-SIDEBAR (Abdelhamid 2026-07-22) — a
+     template can set `hide_sidebar = true` to render the whole page
+     without the navigation shell. Used on /choose-plan so a new
+     owner can't sneak into other sections before picking a plan. #}
+  {% if not hide_sidebar %}
+  <!-- Sidebar -->
+  <aside id="sidebar" class="sidebar-aside w-64 bg-slate-50 text-slate-600 flex flex-col fixed h-screen right-0 top-0 border-l border-slate-200 z-40">
+    <div class="px-6 py-5 border-b border-slate-200">
+      <a href="/home" title="الذهاب إلى الرئيسية" class="flex items-center gap-2 group rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500">
+        <img src="{{ url_for('static', filename='img/logo.png') }}" alt="مرصود" class="w-10 h-10 object-contain transition-transform group-hover:scale-105">
         <div>
-          <div class="text-white font-bold text-lg leading-none">مرصود</div>
+          <div class="text-slate-800 font-bold text-lg leading-none group-hover:text-emerald-700 transition-colors">مرصود</div>
           <div class="sr-only">Marsoud</div>
-          <div class="text-xs text-navy-200 mt-1">نظام المحاسبة الذكي</div>
+          <div class="text-[10px] text-slate-500 mt-1 whitespace-nowrap">نظام إدارة أعمال متكامل للشركات</div>
         </div>
-      </div>
+      </a>
     </div>
 
     {% if active_company %}
-    <div class="px-4 py-3 border-b border-white/10">
-      <div class="text-xs text-navy-200 mb-1">الشركة النشطة</div>
+    <div class="px-4 py-3 border-b border-slate-200">
+      <div class="text-xs text-slate-500 mb-1">الشركة النشطة</div>
       <div class="relative">
         <select onchange="if(this.value) window.location.href='/switch-company/'+this.value"
-                class="w-full bg-white/5 text-white border border-white/10 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-brand-500 appearance-none cursor-pointer">
+                class="w-full bg-white text-slate-700 border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-500 appearance-none cursor-pointer">
           {% for c in user_companies %}
-          <option value="{{ c.id }}" {% if c.id == active_company.id %}selected{% endif %} style="color:#0A2540">{{ c.name }}</option>
+          <option value="{{ c.id | hid }}" {% if c.id == active_company.id %}selected{% endif %} style="color:#0A2540">{{ c.name }}</option>
           {% endfor %}
         </select>
       </div>
     </div>
     {% endif %}
 
+    <div id="nav-tools">
+      <div class="nt-search">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="6"/><path d="M14 14l4 4"/></svg>
+        <input id="nav-search" type="search" autocomplete="off" spellcheck="false" placeholder="ابحث في الصفحات…" aria-label="بحث في القائمة">
+        <span class="nt-kbd" aria-hidden="true">Ctrl K</span>
+        <button type="button" id="nav-search-clear" class="nt-clear" hidden aria-label="مسح البحث">✕</button>
+      </div>
+      <div class="nt-actions">
+        <button type="button" id="nav-expand-all">فتح الكل</button>
+        <button type="button" id="nav-collapse-all">طي الكل</button>
+      </div>
+    </div>
     <nav class="flex-1 py-3 overflow-y-auto">
       {% set is_hr = current_role in ('owner', 'admin', 'hr_manager') %}
       {% if current_role == 'hr_manager' %}
         {% set links = [
           ('dashboard.index', 'لوحة التحكم', '📊'),
-          ('hr.index', 'الموارد البشرية', '👥'),
-          ('hr.departments', 'الأقسام', '🏛️'),
-          ('hr.leave_requests', 'طلبات الإجازة', '📝'),
-          ('hr.leave_types', 'أنواع الإجازات', '📂'),
-          ('hr.attendance', 'سجل الحضور', '📅'),
+          ('hr.index', 'مركز الموارد البشرية', '👥'),
+          ('hr.attendance', 'الحضور والإجازات', '📅'),
           ('payroll.index', 'الرواتب (عرض)', '💼'),
         ] %}
       {% elif current_role in ('sales_manager', 'sales_rep') %}
         {% set links = [
           ('dashboard.index', 'لوحة التحكم', '📊'),
           ('leads.index', 'العملاء المحتملون', '🎯'),
+          ('leads.today', 'مهامي اليوم', '✅'),
           ('projects.index', 'المشاريع', '📂'),
           ('customers.index', 'العملاء', '👥'),
         ] %}
+        {% if current_role == 'sales_manager' %}{% set links = links + [('leads.settings_hub', 'مركز علاقات العملاء', '🤝')] %}{% endif %}{# MARSOUD-CRM-P26 #}
       {% elif current_role == 'project_manager' %}
         {% set links = [
           ('dashboard.index', 'لوحة التحكم', '📊'),
           ('projects.index', 'المشاريع', '📂'),
+          ('projects.archive_index', 'أرشيف المشاريع', '🗂'),
           ('tasks.index', 'المهام', '✅'),
+          ('tasks.archive_mine', 'أرشيفي', '🗂'),
           ('customers.index', 'العملاء', '👥'),
         ] %}
       {% elif current_role == 'team_member' %}
         {% set links = [
           ('dashboard.index', 'لوحة التحكم', '📊'),
           ('tasks.index', 'مهامي', '✅'),
+          ('tasks.archive_mine', 'أرشيفي', '🗂'),
           ('projects.index', 'المشاريع', '📂'),
         ] %}
       {% elif current_role == 'ceo' %}
@@ -193,8 +611,11 @@ tailwind.config = {
           ('dashboard.index', 'لوحة التحكم', '📊'),
           ('reports.index', 'التقارير المالية', '📑'),
           ('leads.index', 'العملاء المحتملون', '🎯'),
+          ('leads.today', 'مهامي اليوم', '✅'),
           ('projects.index', 'المشاريع', '📂'),
+          ('projects.archive_index', 'أرشيف المشاريع', '🗂'),
           ('tasks.index', 'المهام', '✅'),
+          ('tasks.archive_mine', 'أرشيفي', '🗂'),
           ('customers.index', 'العملاء', '👥'),
           ('payroll.index', 'الرواتب', '💼'),
         ] %}
@@ -202,103 +623,310 @@ tailwind.config = {
         {% set links = [
           ('portal.index', 'مشاريعي', '📁'),
         ] %}
+      {# MARSOUD-PORTAL-403-FIX — `employee` had no branch here, so it fell
+         through to the full sectioned (owner) sidebar below. Permission
+         filtering left a handful of links standing — لوحة المعلومات,
+         ملفاتي, الدعم الفني, المهام, التقويم (tasks.view is granted to
+         EVERY company member by the ASMAA-FIX bypass in
+         services/permissions.py) — but confine_client_to_portal in
+         app/__init__.py 403s employees on all of them. Give the role its
+         own portal-scoped list, mirroring `client`. #}
+      {% elif current_role == 'employee' %}
+        {% set links = [
+          ('portal_emp.account', 'حسابي', '👤'),
+          ('portal_emp.daily_reports_list', 'تقاريري اليومية', '📝'),
+          ('portal_emp.archive', 'أرشيفي', '🗂'),
+          ('portal_emp.custody_list', 'عهدتي النقدية', '💵'),
+          ('portal_emp.items_list', 'عهدي العينية', '📦'),
+          ('user_files.index', 'ملفاتي', '📁'),
+          ('support.index', 'الدعم الفني', '🆘'),
+        ] %}
       {% else %}
-        {# Categorized sidebar for owner/admin/accountant/viewer. #}
+        {# MARSOUD-56 — Sidebar reorganized into 7 sections ordered by
+           workflow frequency. Each link is permission-filtered; sections
+           with zero visible links are skipped entirely. Items may have an
+           optional 4th tuple element with url_for kwargs (used for
+           companies.edit which needs company_id).
+
+           MARSOUD-DASH-SHELL (2026-08-04) — المخزون gained five pages that
+           existed as routes with no way in from the nav:
+           products.hierarchy was reachable only from a small button inside
+           the products list; inventory.inventory_balance already had a
+           permission_map entry below with no matching row up here, which is
+           how it was spotted; inventory.barcodes_picker had no inbound link
+           in any template at all. الرئيسية gained agent.index, which the
+           top-bar button used to cover.
+
+           NB: do not put a Jinja comment inside the list literal below.
+           Jinja cannot parse one inside an expression and it fails as a
+           500 on every authenticated page. Note also that Jinja comments
+           do NOT nest, so writing the comment delimiters themselves in
+           here closes this block early and dumps the rest as visible
+           text into the sidebar. #}
         {% set sections = [
-          ('رئيسي', [('dashboard.index', 'لوحة التحكم', '📊')]),
-          ('المحاسبة', [
-            ('accounts.index', 'شجرة الحسابات', '🌳'),
+          ('الرئيسية', '🏠', [
+            ('dashboard.index', 'لوحة المعلومات', '📊'),
+            ('agent.index', 'فهيم أفندي', '🧾'),
+            ('agent.insights_index', 'عبدالغفور البرعي', '🧐'),
+            ('agent.guide_index', 'ابن الشركة', '🧭'),
+            ('user_files.index', 'ملفاتي', '📁'),
+            ('support.index', 'الدعم الفني', '🆘'),
+          ]),
+          ('المالية والمحاسبة', '📊', [
             ('journals.index', 'القيود اليومية', '📒'),
-            ('invoices.index', 'الفواتير', '🧾'),
-            ('vendor_bills.index', 'فواتير الموردين', '📥'),
-            ('payment_methods.index', 'طرق الدفع', '💳'),
-            ('products.index', 'المنتجات والخدمات', '📦'),
-          ]),
-          ('CRM', [
-            ('customers.index', 'العملاء', '👥'),
-            ('leads.index', 'العملاء المحتملون', '🎯'),
-            ('vendors.index', 'الموردون', '🏢'),
-          ]),
-          ('العمليات', [
-            ('projects.index', 'المشاريع', '📂'),
-            ('tasks.index', 'المهام', '✅'),
-            ('calendar.index', 'التقويم', '📅'),
-            ('assets.index', 'الأصول الثابتة', '🏗️'),
-          ]),
-          ('الموارد البشرية', [
-            ('hr.index', 'HR', '👥'),
-            ('payroll.index', 'الرواتب', '💼'),
-          ]),
-          ('التقارير والمراجعة', [
+            ('accounts.index', 'دليل الحسابات', '🌳'),
+            ('accounting_ops.index', 'العمليات المحاسبية', '🧮'),
+            ('treasury.index', 'الخزينة', '🏦'),
             ('reports.index', 'التقارير المالية', '📑'),
-            ('audit_log.index', 'سجل التدقيق', '🔍'),
           ]),
-          ('الذكاء الاصطناعي', [
-            ('agent.index', 'المحاسب الذكي', '🤖'),
+          ('المبيعات', '💰', [
+            ('pos.index', 'نقطة البيع', '🛒'),
+            ('pos.shifts', 'سجل الورديات', '🕐'),
+            ('pos.history', 'سجل عمليات البيع', '📜'),
+            ('invoices.index', 'الفواتير', '🧾'),
+            ('recurring_invoices.index', 'الفواتير المتكررة', '🔁'),
+            ('customers.index', 'العملاء', '👥'),
+          ]),
+          ('المشتريات', '🛍️', [
+            ('purchase_orders.index', 'أوامر الشراء', '🛒'),
+            ('vendor_bills.index', 'فواتير الموردين', '📥'),
+            ('recurring_bills.index', 'الفواتير المتكررة', '🔁'),
+            ('forecast.index', 'الفواتير الجايّة', '📅'),
+            ('vendors.index', 'الموردين', '🏢'),
+          ]),
+          ('المرتجعات', '↩️', [
+            ('refunds.index', 'كل المرتجعات', '📋'),
+            ('refunds.report', 'تقرير المرتجعات', '📊'),
+          ]),
+          ('التصنيع', '🏭', [
+            ('manufacturing.boms_index', 'تركيبات المنتجات (BOM)', '🧬'),
+            ('manufacturing.work_orders_index', 'أوامر الإنتاج', '⚙️'),
+            ('manufacturing.reports', 'تقارير التكلفة الصناعية', '📊'),
+          ]),
+          ('المخزون', '📦', [
+            ('inventory.index', 'مركز المخزون', '📦'),
+            ('products.index', 'المنتجات والخدمات', '🛍️'),
+            ('inventory.movements', 'حركة الأصناف', '🔄'),
+            ('inventory_counts.index', 'جرد المخزون', '📋'),
+          ]),
+          ('إدارة علاقات العملاء', '🤝', [
+            ('leads.index', 'العملاء المحتملون', '🎯'),
+            ('leads.today', 'مهامي اليوم', '✅'),
+            ('crm.activities_index', 'الأنشطة والمتابعات', '📅'),
+            ('leads.settings_hub', 'مركز علاقات العملاء', '🤝'),
+          ]),
+          ('إدارة العمل', '🗂️', [
+            ('tasks.index', 'المهام', '✅'),
+            ('tasks.archive_mine', 'أرشيفي', '🗂'),
+            ('projects.index', 'المشاريع', '📂'),
+            ('projects.archive_index', 'أرشيف المشاريع', '🗂'),
+            ('calendar.index', 'التقويم', '📅'),
+          ]),
+          ('الموارد البشرية', '👥', [
+            ('hr.index', 'مركز الموارد البشرية', '👥'),
+            ('hr.attendance', 'الحضور والإجازات', '📅'),
+            ('payroll.index', 'الرواتب', '💼'),
+            ('reports.employees_index', 'تقارير الموظفين اليومية', '📝'),
+          ]),
+          ('دعم منصتي', '🎧', [
+            ('support_admin.index', 'كل تذاكر الدعم', '📥'),
+          ]),
+          ('الإعدادات والنظام', '⚙️', [
+            ('companies.settings_hub', 'مركز الإعدادات والنظام', '⚙️'),
+            ('settings_roles.index', 'المستخدمين والأدوار', '🔐'),
+            ('companies.edit', 'إعدادات الشركة', '🏢',
+             {'company_id': active_company.id} if active_company else {}),
           ]),
         ] %}
       {% endif %}
 
-      {# Flat list for the non-owner roles. #}
+      {# MARSOUD-32 — each sidebar endpoint maps to the permission code
+         required to access it. If `None`, anyone with login can see it.
+         Owners have every permission so see everything. Custom roles
+         (cloned from sales_rep etc.) only see the links their granted
+         permissions cover, instead of falling through to the full owner
+         sidebar.
+
+         MARSOUD-DASH-SHELL — every new nav row needs an entry here too: a
+         missing one leaves `req` as None, which shows the link to every
+         logged-in user, including roles the route then 403s.
+
+         MARSOUD-PERMISSION-BOUNCE (2026-08-04) — four rows were missing
+         exactly that entry (evaluations.index, evaluations.logs_index,
+         reports.metric_logs, reports.vendor_sub_categories). They rendered
+         for everyone; the route then refused with «ليس لديك صلاحية لهذا
+         الإجراء» and bounced the user to the dashboard, where the red
+         banner appeared over a page that had done nothing wrong. Each is
+         now mapped to the permission its route actually demands.
+
+         NB: no Jinja comment inside the dict literal below — a comment
+         cannot be parsed inside an expression and it 500s every
+         authenticated page. #}
+      {# MARSOUD-SUPERADMIN-CONTROL-01 T2 (2026-08-08) — the
+         72-entry permission_map dict used to live here. It was
+         hand-maintained and 10 endpoints short (hr.leave_types,
+         portal_emp.*, user_files.index, …), so those rows
+         rendered for every user and then 403'd on click. The
+         registry-driven can_access_endpoint() now decides
+         visibility from the SAME predicate the request-time
+         guard uses. Any drift = both sides drift together, by
+         construction. #}
+
+      {# Flat list for the non-owner roles.
+         MARSOUD-SUPERADMIN-CONTROL-01 T2 (2026-08-08) — gate
+         through can_access_endpoint instead of the local
+         permission_map. Fixes the ticket's headline bug:
+         permission_map was 10 endpoints short (hr.leave_types,
+         portal_emp.*, user_files.index …) so those rows rendered
+         for every role and then 403'd on click. can_access uses
+         the feature registry — same predicate the request-time
+         guard uses, so 'يظهر' ⟺ 'يفتح'. #}
       {% if sections is not defined %}
       {% for endpoint, label, icon in links %}
+      {% if can_access_endpoint(endpoint) %}
       {% set is_active = request.endpoint and (request.endpoint == endpoint or request.endpoint.split('.')[0] == endpoint.split('.')[0]) %}
       <a href="{{ url_for(endpoint) }}"
-         class="nav-link flex items-center gap-3 px-5 py-2.5 text-sm hover:bg-white/5 transition-colors {% if is_active %}active{% endif %}">
-        <span class="text-base">{{ icon }}</span>
+         class="nav-link flex items-center gap-3 px-5 py-2.5 text-sm hover:bg-emerald-50 transition-colors {% if is_active %}active{% endif %}">
+        {# MARSOUD-TKT-P0-11-EMOJI-ARIA (2026-08-29) — aria-hidden so screen
+           readers announce only the Arabic label, not the emoji's foreign-
+           locale name (VoiceOver reads 📊 as "bar chart" before the label). #}
+        <span class="text-base" aria-hidden="true">{{ icon }}</span>
         <span>{{ label }}</span>
       </a>
+      {% endif %}
       {% endfor %}
       {% else %}
-      {# Sectioned layout for owner/admin/accountant/viewer.
-         Each section is a collapsible group — click the header to toggle.
-         State persists in localStorage. #}
-      {% for section_title, section_links in sections %}
-        {# Auto-expand a section if it contains the active endpoint #}
-        {% set ns = namespace(active_inside=false) %}
-        {% for endpoint, _, _ in section_links %}
-          {% if request.endpoint and (request.endpoint == endpoint or request.endpoint.split('.')[0] == endpoint.split('.')[0]) %}
-            {% set ns.active_inside = true %}
+      {# Sectioned layout for owner/admin/accountant/viewer/custom. Each
+         link is filtered by its required permission; sections with NO
+         visible links are skipped entirely. #}
+      {# MARSOUD-56 — section_links may be either 3-tuples
+         (endpoint, label, icon) or 4-tuples (endpoint, label, icon,
+         url_for_kwargs_dict). The kwargs are used for endpoints like
+         companies.edit that need company_id. #}
+      {% for section_title, section_icon, section_links in sections %}
+        {% set ns = namespace(active=false, visible=[]) %}
+        {% for item in section_links %}
+          {% set endpoint = item[0] %}
+          {% set label = item[1] %}
+          {% set icon = item[2] %}
+          {% set kwargs = item[3] if item|length > 3 else {} %}
+          {# MARSOUD-SUPERADMIN-CONTROL-01 T2 (2026-08-08) — gate
+             through the unified resolver. can_access folds in the
+             module-plan check, sub-item gate, and role-permission
+             check that used to be three separate conditions here.
+             The support-agent scoping stays as a template-side
+             overlay because it's tenant-membership, not
+             plan-or-permission. #}
+          {% set _ok_support = (not endpoint.startswith('support_admin.'))
+                                or is_support_agent %}
+          {# MARSOUD-NAV-BUILDERROR (2026-08-25) — an item that DECLARES
+             url_for kwargs but resolves to an empty dict cannot build a
+             URL, and url_for raises BuildError, which is a 500 on the
+             whole page rather than one missing link.
+
+             Live case: `companies.edit` carries
+             `{'company_id': active_company.id} if active_company else {}`.
+             The author guarded the kwargs but an empty dict still breaks
+             url_for. can_access_endpoint returns True unconditionally for
+             a super-admin (the bypass in services/access.py), so a
+             super-admin with no active company rendered the row and 500'd
+             on /companies/new — reproducible with dbg@x.test.
+
+             Phrased on `item|length > 3` rather than the endpoint name so
+             it covers any future nav row that needs arguments. #}
+          {% set _has_required_args = (item|length <= 3) or kwargs %}
+          {% if can_access_endpoint(endpoint) and _ok_support
+                and _has_required_args %}
+            {% set _ = ns.visible.append((endpoint, label, icon, kwargs)) %}
+            {% if request.endpoint and (request.endpoint == endpoint or request.endpoint.split('.')[0] == endpoint.split('.')[0]) %}
+              {% set ns.active = true %}
+            {% endif %}
           {% endif %}
         {% endfor %}
-        <div class="sidebar-section mt-3" data-section="{{ section_title }}" data-has-active="{{ '1' if ns.active_inside else '0' }}">
-          <button type="button" onclick="toggleSection(this)"
-                  class="w-full flex items-center justify-between px-5 py-1.5 text-[10px] uppercase tracking-wider text-navy-200 hover:text-white transition">
-            <span>— {{ section_title }}</span>
-            <span class="chevron text-xs">▾</span>
+        {% if ns.visible %}
+        <div class="sidebar-section" data-section="{{ section_title }}">
+          <button type="button"
+                  class="section-toggle w-full flex items-center justify-between px-5 py-2.5 text-[13px] font-bold text-navy-900 hover:bg-emerald-50/60 transition-all"
+                  onclick="toggleSection(this)">
+            <span class="flex items-center gap-2.5">
+              {# MARSOUD-TKT-P0-11-EMOJI-ARIA — section-header emoji hidden
+                 from screen readers; the Arabic section title stands alone. #}
+              <span class="text-base" aria-hidden="true">{{ section_icon }}</span>
+              <span>{{ section_title }}</span>
+            </span>
+            <span class="section-chevron text-[10px] text-slate-500 transition-transform duration-200">▼</span>
           </button>
-          <div class="sidebar-section-body">
-            {% for endpoint, label, icon in section_links %}
-            {% set is_active = request.endpoint and (request.endpoint == endpoint or request.endpoint.split('.')[0] == endpoint.split('.')[0]) %}
-            <a href="{{ url_for(endpoint) }}"
-               class="nav-link flex items-center gap-3 px-5 py-2 text-sm hover:bg-white/5 transition-colors {% if is_active %}active{% endif %}">
-              <span class="text-base">{{ icon }}</span>
-              <span>{{ label }}</span>
-            </a>
-            {% endfor %}
+          {# MARSOUD-NAV-ACTIVE-FIX — highlight ONLY the link for the current page
+             inside this section (exact endpoint). Sub-pages fall back to the
+             section's single link of that blueprint, or its `.index` link. #}
+          {% set nav = namespace(exact=false, count=0, only=none, idx=none, target=none) %}
+          {% for _e, _l, _i, _k in ns.visible %}
+            {% if request.endpoint and _e == request.endpoint %}{% set nav.exact = true %}{% endif %}
+            {% if request.endpoint and _e.split('.')[0] == request.endpoint.split('.')[0] %}
+              {% set nav.count = nav.count + 1 %}
+              {% set nav.only = _e %}
+              {% if _e.split('.')|length > 1 and _e.split('.')[1] == 'index' %}{% set nav.idx = _e %}{% endif %}
+            {% endif %}
+          {% endfor %}
+          {% set nav.target = nav.only if nav.count == 1 else nav.idx %}
+          <div class="section-body {% if not ns.active %}section-collapsed{% endif %}">
+          {% for endpoint, label, icon, kwargs in ns.visible %}
+          {% set is_active = request.endpoint and (request.endpoint == endpoint or (not nav.exact and nav.target == endpoint)) %}
+          <a href="{{ url_for(endpoint, **kwargs) }}"
+             class="nav-link flex items-center gap-3 pr-9 pl-5 py-2 text-sm text-slate-600 hover:bg-emerald-50/40 transition-colors {% if is_active %}active{% endif %}">
+            {# MARSOUD-TKT-P0-11-EMOJI-ARIA — sectioned nav row emoji hidden. #}
+            <span class="text-base" aria-hidden="true">{{ icon }}</span>
+            <span>{{ label }}</span>
+          </a>
+          {% endfor %}
           </div>
         </div>
+        {% endif %}
       {% endfor %}
       {% endif %}
-      {% if current_role in ('owner', 'admin') %}
-      {% set is_users_active = request.endpoint and request.endpoint.startswith('users.') %}
-      {% set is_settings_active = request.endpoint == 'companies.edit' %}
-      {% set settings_active = is_users_active or is_settings_active %}
-      <div class="sidebar-section mt-3" data-section="الإعدادات" data-has-active="{{ '1' if settings_active else '0' }}">
-        <button type="button" onclick="toggleSection(this)"
-                class="w-full flex items-center justify-between px-5 py-1.5 text-[10px] uppercase tracking-wider text-navy-200 hover:text-white transition">
-          <span>— الإعدادات</span>
-          <span class="chevron text-xs">▾</span>
+      {# MARSOUD-56 — the old hardcoded الإعدادات block is removed; its
+         contents (members/roles, company settings) live in section 7
+         "الإعدادات والنظام" of the new sections list. The old block
+         stays below ONLY to keep the legacy fallback for roles that
+         don't render `sections` (sales_rep etc.) — but the new
+         sectioned sidebar already covers owner/admin/accountant/viewer
+         which is where settings UX lives. #}
+      {% if current_role in ('owner', 'admin') and sections is not defined %}
+      {% set settings_active = request.endpoint and (request.endpoint.startswith('users.') or request.endpoint.startswith('settings_roles') or request.endpoint == 'companies.edit') %}
+      <div class="sidebar-section" data-section="الإعدادات">
+        <button type="button"
+                class="section-toggle w-full flex items-center justify-between px-5 py-2.5 text-[13px] font-bold text-navy-900 hover:bg-emerald-50/60 transition-all"
+                onclick="toggleSection(this)">
+          <span class="flex items-center gap-2.5">
+            <span class="text-base">🛠️</span>
+            <span>الإعدادات</span>
+          </span>
+          <span class="section-chevron text-[10px] text-slate-500 transition-transform duration-200">▼</span>
         </button>
-        <div class="sidebar-section-body">
+        <div class="section-body {% if not settings_active %}section-collapsed{% endif %}">
+          {% set is_users_active = request.endpoint and request.endpoint.startswith('users.') %}
           <a href="{{ url_for('users.index') }}"
-             class="nav-link flex items-center gap-3 px-5 py-2 text-sm hover:bg-white/5 transition-colors {% if is_users_active %}active{% endif %}">
+             class="nav-link flex items-center gap-3 pr-9 pl-5 py-2 text-sm text-slate-600 hover:bg-emerald-50/40 transition-colors {% if is_users_active %}active{% endif %}">
             <span class="text-base">👤</span>
             <span>أعضاء الشركة</span>
           </a>
-          {% if active_company %}
+          <a href="{{ url_for('settings_roles.index') }}"
+             class="nav-link flex items-center gap-3 pr-9 pl-5 py-2 text-sm text-slate-600 hover:bg-emerald-50/40 transition-colors {% if request.endpoint and request.endpoint.startswith('settings_roles') %}active{% endif %}">
+            <span class="text-base">🔐</span>
+            <span>الأدوار والصلاحيات</span>
+          </a>
+          {# MARSOUD-PERMISSION-BOUNCE (2026-08-24) — was gated on
+             `active_company` alone, with no permission check, so every
+             role that could see the الإعدادات section got «إعدادات
+             الشركة» and then bounced off companies.edit's
+             @require_permission("company.edit"). Reported for accountant
+             and viewer. can_access_endpoint now resolves the permission
+             the route actually enforces, so this stays correct if that
+             decorator ever changes. #}
+          {% if active_company and can_access_endpoint('companies.edit') %}
+          {% set is_settings_active = request.endpoint == 'companies.edit' %}
           <a href="{{ url_for('companies.edit', company_id=active_company.id) }}"
-             class="nav-link flex items-center gap-3 px-5 py-2 text-sm hover:bg-white/5 transition-colors {% if is_settings_active %}active{% endif %}">
+             class="nav-link flex items-center gap-3 pr-9 pl-5 py-2 text-sm text-slate-600 hover:bg-emerald-50/40 transition-colors {% if is_settings_active %}active{% endif %}">
             <span class="text-base">⚙️</span>
             <span>إعدادات الشركة</span>
           </a>
@@ -307,32 +935,259 @@ tailwind.config = {
       </div>
       {% endif %}
       {% if current_user.is_authenticated and current_user.is_superadmin %}
-      <div class="mt-3 px-5 text-[10px] uppercase tracking-wider text-navy-200">— المنصة</div>
+      <div class="mt-4 px-5 text-[10px] uppercase tracking-wider text-navy-200">المنصة</div>
       {% set is_admin_active = request.endpoint and request.endpoint.startswith('superadmin.') %}
       <a href="{{ url_for('superadmin.dashboard') }}"
-         class="nav-link flex items-center gap-3 px-5 py-2 text-sm hover:bg-white/5 transition-colors {% if is_admin_active %}active{% endif %}">
-        <span class="text-base">🛡️</span>
+         class="nav-link flex items-center gap-3 px-5 py-2.5 text-sm hover:bg-white/5 transition-colors {% if is_admin_active %}active{% endif %}">
+        <span class="text-base" aria-hidden="true">🛡️</span>
         <span>لوحة المالك</span>
       </a>
       {% endif %}
     </nav>
 
-    <div class="px-4 py-3 border-t border-white/10">
-      <a href="{{ url_for('companies.new') }}" class="block text-center text-xs text-navy-200 hover:text-white py-1.5">+ شركة جديدة</a>
-      <div class="mt-3 flex items-center justify-between gap-2 bg-white/5 rounded-lg px-3 py-2">
-        <div class="text-xs">
-          <div class="text-white font-semibold leading-tight">{{ current_user.full_name }}</div>
-          <div class="text-navy-200">{{ current_user.email }}</div>
-        </div>
-        <a href="{{ url_for('auth.logout') }}" class="text-navy-200 hover:text-white" title="خروج">
-          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
-        </a>
-      </div>
+    {# MARSOUD-DASH-SHELL (2026-08-04) — the sidebar footer is gone.
+       «+ شركة جديدة» was removed (the flow no longer works), and the
+       email + logout row moved into the top-bar user menu. That row also
+       carried a long-standing bug worth recording: `text-white` on the
+       name over `bg-white/5` inside a `bg-slate-50` aside rendered it
+       white on near-white, i.e. invisible. #}
+    {# MARSOUD-P29 - small credit at the bottom of the sidebar #}
+    {% if brand and brand.show %}
+    <div class="shrink-0 border-t border-slate-200 px-5 py-2 text-center" style="margin-top:auto;font-size:11px;color:#94a3b8">
+      <a href="{{ brand.url }}" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:none" onmouseover="this.style.color='#047857'" onmouseout="this.style.color='inherit'">تطوير منصتي</a>
     </div>
+    {% endif %}
   </aside>
 
+  <!-- MARSOUD-42 — backdrop shown only on mobile when sidebar is open -->
+  <style id="p80-css">
+/* MARSOUD-SIDEBAR-P80 */
+#sidebar{background:linear-gradient(180deg,#f8fafc 0%,#f1f5f9 100%);box-shadow:-8px 0 28px -16px rgba(15,23,42,.22)}
+#sidebar nav{scrollbar-width:thin;scrollbar-color:#cbd5e1 transparent;padding:4px 0 24px;scroll-behavior:auto}
+#sidebar nav::-webkit-scrollbar{width:6px}
+#sidebar nav::-webkit-scrollbar-thumb{background:#cbd5e1;border-radius:6px}
+#sidebar select{border-radius:10px;font-weight:600}
+#nav-tools{padding:10px 12px 4px;border-bottom:1px solid #e2e8f0;background:rgba(248,250,252,.92);position:relative;z-index:2}
+.nt-search{position:relative}
+.nt-search svg{position:absolute;right:11px;top:50%;margin-top:-8px;width:16px;height:16px;color:#94a3b8;pointer-events:none}
+#nav-search{width:100%;height:36px;border:1px solid #e2e8f0;border-radius:10px;background:#fff;padding:0 34px 0 54px;font-size:13px;color:#0f172a;outline:none;transition:border-color .15s,box-shadow .15s;-webkit-appearance:none;appearance:none}
+#nav-search::placeholder{color:#94a3b8}
+#nav-search:focus{border-color:#10b981;box-shadow:0 0 0 3px rgba(16,185,129,.16)}
+#nav-search::-webkit-search-cancel-button{display:none}
+.nt-kbd{position:absolute;left:8px;top:50%;margin-top:-10px;font:600 10px/18px system-ui,sans-serif;color:#64748b;background:#f1f5f9;border:1px solid #e2e8f0;border-radius:6px;padding:0 6px;pointer-events:none;direction:ltr}
+#nav-search:focus~.nt-kbd{display:none}
+.nt-clear{position:absolute;left:6px;top:50%;margin-top:-11px;width:22px;height:22px;border-radius:50%;border:0;background:#e2e8f0;color:#475569;font-size:11px;line-height:22px;cursor:pointer;padding:0}
+.nt-clear:hover{background:#cbd5e1}
+.nt-clear[hidden]{display:none}
+.nt-actions{display:flex;gap:14px;padding:7px 4px 4px;font-size:11px}
+.nt-actions button{border:0;background:none;color:#64748b;cursor:pointer;padding:2px 0}
+.nt-actions button:hover{color:#047857;text-decoration:underline}
+#sidebar .sidebar-section{border-bottom:0;padding:0 8px;margin-top:2px}
+#sidebar .section-toggle{border-radius:10px;padding:8px 10px;font-size:12.5px;font-weight:700;color:#334155}
+#sidebar .section-toggle:hover{background:rgba(226,232,240,.7)}
+#sidebar .section-toggle>span:first-child>span:first-child{width:28px;height:28px;display:inline-grid;place-items:center;background:#fff;border:1px solid #e2e8f0;border-radius:9px;font-size:14px;transition:background .15s,border-color .15s}
+#sidebar .nt-has-active>.section-toggle{color:#047857}
+#sidebar .nt-has-active>.section-toggle>span:first-child>span:first-child{background:#ecfdf5;border-color:#a7f3d0}
+#sidebar .section-chevron{color:#94a3b8}
+.nt-count{font-size:10px;font-weight:600;color:#64748b;background:#e2e8f0;border-radius:999px;padding:1px 7px;line-height:16px}
+.nt-has-active .nt-count{background:#d1fae5;color:#047857}
+#sidebar .nav-link{position:relative;margin:1px 0;border-radius:9px;color:#475569;font-size:13px;transition:background .15s,color .15s}
+#sidebar .sidebar-section .nav-link{padding:7px 40px 7px 34px}
+#sidebar nav>.nav-link{margin:1px 8px;padding:9px 12px}
+#sidebar .nav-link>span:first-child{width:20px;text-align:center;font-size:15px;flex:none}
+#sidebar .nav-link>span:nth-child(2){flex:1;min-width:0}
+#sidebar .nav-link:hover{background:rgba(226,232,240,.65);color:#0f172a}
+#sidebar .nav-link.active{background:#d1fae5;color:#065f46;font-weight:700;box-shadow:inset 0 0 0 1px rgba(16,185,129,.22)}
+#sidebar .nav-link.active::before{content:"";position:absolute;right:0;top:24%;bottom:24%;width:3px;border-radius:3px;background:#10b981}
+#sidebar .nav-link.nt-sel{background:#ecfdf5;box-shadow:0 0 0 2px #10b981 inset}
+.nt-star{position:absolute;left:6px;top:50%;transform:translateY(-50%);font-size:14px;line-height:1;color:#94a3b8;opacity:0;padding:4px;border-radius:6px;cursor:pointer;transition:opacity .15s,color .15s}
+.nav-link:hover .nt-star,.nav-link:focus-visible .nt-star{opacity:1}
+.nt-star:hover{color:#f59e0b;background:rgba(245,158,11,.12)}
+.nt-star.on{opacity:1;color:#f59e0b}
+@media (hover:none){
+.nt-star{opacity:.55}
+.nt-kbd{display:none}
+}
+#sidebar .nt-favs{background:linear-gradient(180deg,#fffbeb,#fff7ed);border:1px solid #fde68a;border-radius:12px;margin:6px 8px 8px;padding:2px 4px 4px}
+.nt-favs-title{display:flex;align-items:center;gap:8px;padding:7px 8px 4px;font-size:12px;font-weight:700;color:#b45309}
+#sidebar .nt-favs .nav-link{padding:7px 12px 7px 34px}
+#sidebar .nt-favs .nav-link:hover{background:rgba(253,230,138,.45)}
+.nt-hide{display:none!important}
+.nt-empty{padding:30px 16px;text-align:center;color:#64748b;font-size:13px;line-height:1.8}
+.nt-empty b{display:block;font-size:22px;margin-bottom:4px}
+@media (max-width:767.98px){
+#sidebar{width:min(86vw,320px)!important;box-shadow:-14px 0 44px rgba(15,23,42,.38)}
+#sidebar .sidebar-section .nav-link{padding-top:11px;padding-bottom:11px}
+#nav-search{height:40px;font-size:14px}
+}
+@media (prefers-reduced-motion:reduce){
+#sidebar *{transition:none!important}
+}
+</style>
+<script id="p80-js">
+/* MARSOUD-SIDEBAR-P80 */
+(function(){
+  var FKEY='marsoud_nav_favs', SKEY='marsoud_nav_scroll', MAXF=8;
+  function q1(s,r){return (r||document).querySelector(s);}
+  function qa(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s));}
+  function norm(s){return String(s||'').toLowerCase().replace(/[ً-ٰٟـ]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/\s+/g,' ').trim();}
+  function lsGet(k,d){try{var v=localStorage.getItem(k);return v?JSON.parse(v):d;}catch(e){return d;}}
+  function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}
+  function isMobile(){return window.matchMedia&&window.matchMedia('(max-width:767.98px)').matches;}
+  function openSidebar(){
+    if(isMobile()){ if(!document.body.classList.contains('sidebar-open-mobile')&&window.toggleSidebar){window.toggleSidebar(true);} }
+    else{ document.body.classList.remove('sidebar-hidden'); }
+  }
+  function init(){
+    var aside=q1('#sidebar'); if(!aside) return;
+    var nav=q1('nav',aside); if(!nav||nav.getAttribute('data-p80')) return;
+    nav.setAttribute('data-p80','1');
+    var input=q1('#nav-search'), clearBtn=q1('#nav-search-clear');
+    var sections=qa('.sidebar-section',nav);
+    var links=qa('.nav-link',nav);
+    var hasSections=sections.length>0;
+    if(!hasSections){var act=q1('.nt-actions'); if(act) act.style.display='none';}
+    function secName(el){var s=el.closest('.sidebar-section'); return s?(s.getAttribute('data-section')||''):'';}
+    links.forEach(function(a){
+      var sp=a.querySelectorAll('span'); a._label=(sp.length>1?sp[sp.length-1].textContent:a.textContent).trim();
+      a._nlabel=norm(a._label); a._nsec=norm(secName(a));
+      var st=document.createElement('span'); st.className='nt-star'; st.setAttribute('role','button'); st.setAttribute('aria-label','تثبيت في المفضلة'); st.title='تثبيت في المفضلة'; st.textContent='☆';
+      a.appendChild(st);
+    });
+    sections.forEach(function(s){
+      var n=qa('.nav-link',s).length, btn=q1('.section-toggle',s), grp=btn?btn.querySelector('span'):null;
+      if(grp){var p=document.createElement('span'); p.className='nt-count'; p.textContent=String(n); grp.appendChild(p);}
+      if(q1('.nav-link.active',s)) s.classList.add('nt-has-active');
+    });
+    /* ---------- favorites ---------- */
+    var favBox=null;
+    function getFavs(){var f=lsGet(FKEY,[]); return Array.isArray(f)?f.filter(function(x){return typeof x==='string';}):[];}
+    function findLink(h){for(var i=0;i<links.length;i++){if(links[i].getAttribute('href')===h) return links[i];} return null;}
+    function renderFavs(){
+      var favs=getFavs();
+      if(favBox&&favBox.parentNode) favBox.parentNode.removeChild(favBox);
+      favBox=null;
+      var shown=[];
+      favs.forEach(function(h){var a=findLink(h); if(a) shown.push(a);});
+      if(shown.length){
+        favBox=document.createElement('div'); favBox.className='sidebar-section nt-favs'; favBox.setAttribute('data-section','المفضلة');
+        var t=document.createElement('div'); t.className='nt-favs-title'; t.innerHTML='<span aria-hidden="true">⭐</span><span>المفضلة</span>';
+        favBox.appendChild(t);
+        shown.forEach(function(a){
+          var c=a.cloneNode(true); c.classList.add('nt-fav-link');
+          favBox.appendChild(c);
+        });
+        nav.insertBefore(favBox,nav.firstChild);
+      }
+      qa('.nav-link',nav).forEach(function(a){
+        var on=favs.indexOf(a.getAttribute('href'))>-1, st=a.querySelector('.nt-star');
+        if(st){st.classList.toggle('on',on); st.textContent=on?'★':'☆'; var m=on?'إزالة من المفضلة':'تثبيت في المفضلة'; st.title=m; st.setAttribute('aria-label',m);}
+      });
+    }
+    function toggleFav(h){
+      if(!h) return;
+      var f=getFavs(), i=f.indexOf(h);
+      if(i>-1) f.splice(i,1); else { f.push(h); while(f.length>MAXF) f.shift(); }
+      lsSet(FKEY,f); renderFavs();
+    }
+    nav.addEventListener('click',function(e){
+      var st=e.target.closest?e.target.closest('.nt-star'):null;
+      if(!st) return;
+      e.preventDefault(); e.stopPropagation();
+      var a=st.closest('.nav-link'); if(a) toggleFav(a.getAttribute('href'));
+    },true);
+    nav.addEventListener('click',function(e){
+      var a=e.target.closest?e.target.closest('.nav-link'):null;
+      if(a&&isMobile()&&window.toggleSidebar) window.toggleSidebar(false);
+    });
+    /* ---------- collapse helpers ---------- */
+    function secBody(s){return q1('.section-body',s);}
+    function setCollapsed(s,c){
+      var b=secBody(s), ch=q1('.section-chevron',s); if(!b) return;
+      b.classList.toggle('section-collapsed',c); if(ch) ch.classList.toggle('section-collapsed-chevron',c);
+    }
+    function isCollapsed(s){var b=secBody(s); return !!(b&&b.classList.contains('section-collapsed'));}
+    function persistAll(c){
+      var st=lsGet('marsoud_sidebar',{}); if(!st||typeof st!=='object') st={};
+      sections.forEach(function(s){var n=s.getAttribute('data-section'); if(n) st[n]=c?'collapsed':'open';});
+      lsSet('marsoud_sidebar',st);
+    }
+    var ea=q1('#nav-expand-all'), ca=q1('#nav-collapse-all');
+    if(ea) ea.addEventListener('click',function(){sections.forEach(function(s){setCollapsed(s,false);}); persistAll(false);});
+    if(ca) ca.addEventListener('click',function(){sections.forEach(function(s){setCollapsed(s,!q1('.nav-link.active',s));}); persistAll(true);});
+    /* ---------- search ---------- */
+    var snap=null, empty=null, sel=null;
+    function visibleLinks(){return links.filter(function(a){return !a.classList.contains('nt-hide')&&!(a.closest('.sidebar-section')&&a.closest('.sidebar-section').classList.contains('nt-hide'));});}
+    function setSel(a){
+      if(sel) sel.classList.remove('nt-sel');
+      sel=a||null;
+      if(sel){sel.classList.add('nt-sel'); try{sel.scrollIntoView({block:'nearest'});}catch(e){}}
+    }
+    function runSearch(){
+      var v=norm(input.value); clearBtn.hidden=!input.value;
+      if(!v){
+        if(snap){sections.forEach(function(s,i){setCollapsed(s,snap[i]);}); snap=null;}
+        links.forEach(function(a){a.classList.remove('nt-hide');});
+        sections.forEach(function(s){s.classList.remove('nt-hide');});
+        if(favBox) favBox.classList.remove('nt-hide');
+        if(empty) empty.style.display='none';
+        setSel(null); return;
+      }
+      if(!snap) snap=sections.map(isCollapsed);
+      if(favBox) favBox.classList.add('nt-hide');
+      var any=false;
+      links.forEach(function(a){
+        var m=a._nlabel.indexOf(v)>-1||(a._nsec&&a._nsec.indexOf(v)>-1);
+        a.classList.toggle('nt-hide',!m); if(m) any=true;
+      });
+      sections.forEach(function(s){
+        var has=qa('.nav-link:not(.nt-hide)',s).length>0;
+        s.classList.toggle('nt-hide',!has);
+        if(has) setCollapsed(s,false);
+      });
+      if(!empty){empty=document.createElement('div'); empty.className='nt-empty'; empty.innerHTML='<b aria-hidden="true">🔎</b>مفيش صفحة بالاسم ده<br>جرّب كلمة تانية'; nav.appendChild(empty);}
+      empty.style.display=any?'none':'block';
+      var vis=visibleLinks(); setSel(vis[0]||null);
+    }
+    input.addEventListener('input',runSearch);
+    clearBtn.addEventListener('click',function(){input.value=''; runSearch(); input.focus();});
+    input.addEventListener('keydown',function(e){
+      if(e.key==='Escape'){ if(input.value){input.value=''; runSearch();} else {input.blur(); if(isMobile()&&window.toggleSidebar) window.toggleSidebar(false);} e.preventDefault(); return; }
+      if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+        var vis=visibleLinks(); if(!vis.length) return; e.preventDefault();
+        var i=vis.indexOf(sel); i=e.key==='ArrowDown'?(i+1)%vis.length:(i<=0?vis.length-1:i-1); setSel(vis[i]); return;
+      }
+      if(e.key==='Enter'){ var t=sel||visibleLinks()[0]; if(t&&t.getAttribute('href')){e.preventDefault(); window.location.href=t.getAttribute('href');} }
+    });
+    document.addEventListener('keydown',function(e){
+      var tag=(e.target&&e.target.tagName)||'', typing=/INPUT|TEXTAREA|SELECT/.test(tag)||(e.target&&e.target.isContentEditable);
+      var k=(e.key||'').toLowerCase();
+      if(((e.ctrlKey||e.metaKey)&&k==='k')||(!typing&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&e.key==='/')){
+        e.preventDefault(); openSidebar(); setTimeout(function(){input.focus(); input.select();},60);
+      }
+    });
+    /* ---------- scroll memory / active into view ---------- */
+    renderFavs();
+    var saved=null; try{saved=parseInt(sessionStorage.getItem(SKEY),10);}catch(e){}
+    if(!isNaN(saved)&&saved>0) nav.scrollTop=saved;
+    var act=q1('.nav-link.active:not(.nt-fav-link)',nav);
+    if(act){
+      var nr=nav.getBoundingClientRect(), ar=act.getBoundingClientRect();
+      if(ar.top<nr.top+8||ar.bottom>nr.bottom-8){ nav.scrollTop+= (ar.top-nr.top)-(nr.height/2)+(ar.height/2); }
+    }
+    var tmr=null;
+    nav.addEventListener('scroll',function(){clearTimeout(tmr); tmr=setTimeout(function(){try{sessionStorage.setItem(SKEY,String(Math.round(nav.scrollTop)));}catch(e){}},150);});
+  }
+  function boot(){setTimeout(init,120);}
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',boot); else boot();
+})();
+</script>
+  <div id="sidebar-backdrop" class="hidden fixed inset-0 bg-black/40 z-30 md:hidden"
+       onclick="toggleSidebar(false)"></div>
+  {% endif %}
+
   <!-- Main -->
-  <main class="flex-1 mr-0 md:mr-64 min-h-screen w-full">
+  <main id="main-content" class="sidebar-main flex-1 {% if not hide_sidebar %}mr-64{% endif %} min-h-screen">
     {% if impersonating %}
     <div class="bg-rose-600 text-white px-6 py-2 flex items-center justify-between text-sm">
       <div>
@@ -344,33 +1199,171 @@ tailwind.config = {
       </form>
     </div>
     {% endif %}
-    <header class="bg-white/80 backdrop-blur border-b border-slate-200 sticky top-0 z-30">
-      <div class="px-4 md:px-8 py-4 flex items-center justify-between gap-2">
-        <div class="flex items-center gap-3 min-w-0">
-          {# MARSOUD-33 — hamburger button (mobile only) #}
-          <button onclick="openSidebar()" class="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-lg border border-slate-200 bg-white hover:border-brand-500 transition" aria-label="القائمة">
-            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
-          </button>
-          <h1 class="text-lg md:text-xl font-bold text-navy-900 truncate">{% block page_title %}{% endblock %}</h1>
+
+    {# TICKET 1 — subscription state banner. Shows during grace + read-only. #}
+    {% if subscription and subscription.banner %}
+      {% if subscription.state == 'read_only' %}
+      <div class="bg-rose-700 text-white px-6 py-3 flex items-center justify-between text-sm gap-4">
+        <div>
+          🔒 <strong>وضع القراءة فقط:</strong> اشتراكك انتهى وفترة السماح خلصت.
+          ممكن تقرأ بياناتك وتطلع تقارير، بس مفيش إضافة أو تعديل لحد ما تجدّد.
         </div>
-        <div class="flex items-center gap-2 md:gap-3 shrink-0">
+        <a href="mailto:support@marsoud.app" class="bg-white/20 hover:bg-white/30 rounded-md px-3 py-1 text-xs font-semibold whitespace-nowrap">تواصل للتجديد</a>
+      </div>
+      {% elif subscription.state == 'grace' %}
+      <div class="bg-amber-500 text-white px-6 py-3 flex items-center justify-between text-sm gap-4">
+        <div>
+          ⚠️ <strong>اشتراكك انتهى</strong> —
+          {% set days_left = (subscription.grace_end - now.date()).days if subscription.grace_end else 0 %}
+          متبقّي <strong>{{ days_left }}</strong> يوم
+          {% if subscription.read_only_enabled %}قبل تحويل الحساب لوضع القراءة فقط{% else %}للتذكير فقط{% endif %}.
+          جدّد الآن.
+        </div>
+        <a href="mailto:support@marsoud.app" class="bg-white/20 hover:bg-white/30 rounded-md px-3 py-1 text-xs font-semibold whitespace-nowrap">تجديد</a>
+      </div>
+      {% endif %}
+    {% endif %}
+    <header class="bg-white/80 backdrop-blur border-b border-slate-200 sticky top-0 z-30">
+      <div class="px-3 sm:px-6 lg:px-8 py-3 sm:py-4 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-3">
+          {% if not hide_sidebar %}
+          <!-- MARSOUD-42 — hamburger: hides/shows the whole sidebar -->
+          <button type="button" onclick="toggleSidebar()"
+                  class="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-slate-200 bg-white hover:border-emerald-500 hover:bg-emerald-50 transition shrink-0"
+                  title="إخفاء/إظهار القائمة الجانبية"
+                  aria-label="إخفاء/إظهار القائمة الجانبية">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/>
+            </svg>
+          </button>
+          {% if request.path != '/home' %}
+          <!-- MARSOUD-P98 — Back & Home quick navigation -->
+          <button type="button"
+                  onclick="if(window.history.length > 1 && document.referrer && document.referrer.indexOf(window.location.host) !== -1){ window.history.back(); } else { window.location.href='/home'; }"
+                  class="inline-flex items-center gap-1 h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:border-emerald-500 hover:bg-emerald-50 hover:text-emerald-800 text-xs font-semibold transition shrink-0"
+                  title="الرجوع للصفحة السابقة"
+                  aria-label="الرجوع للصفحة السابقة">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>
+            </svg>
+            <span class="hidden sm:inline">رجوع</span>
+          </button>
+          <a href="/home"
+             class="inline-flex items-center gap-1 h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:border-emerald-500 hover:bg-emerald-50 hover:text-emerald-800 text-xs font-semibold transition shrink-0"
+             title="الذهاب إلى الرئيسية"
+             aria-label="الذهاب إلى الرئيسية">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/>
+            </svg>
+            <span class="hidden sm:inline">الرئيسية</span>
+          </a>
+          {% endif %}
+          {% endif %}
+          <h1 class="text-xl font-bold text-navy-900 truncate">{% block page_title %}{% endblock %}</h1>
+        </div>
+        <div class="flex items-center gap-3">
+          {% if hide_sidebar %}
+          {# MARSOUD-CHOOSE-PLAN-HIDE-SIDEBAR — /choose-plan hides the
+             notification bell + agent button too so the owner stays
+             on the pick-a-plan flow with a single choice to make. #}
+          <form method="POST" action="{{ url_for('auth.logout') }}" class="inline">
+            <button type="submit"
+                    class="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-red-600 transition">
+              🚪 خروج
+            </button>
+          </form>
+          {% else %}
+          {# MARSOUD-HELP-CENTER-01 — contextual "?" icon. Only
+             renders when the current blueprint has a published
+             HelpArticle whose module_key matches. #}
+          {% if help_module_key %}
+          <a href="{{ url_for('help.article', module_key=help_module_key) }}"
+             class="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-slate-200 bg-white hover:border-emerald-500 hover:bg-emerald-50 transition text-navy-900 font-bold"
+             title="مساعدة عن هذه الشاشة">
+            ؟
+          </a>
+          {% endif %}
           <a href="{{ url_for('notifications.index') }}" class="relative inline-flex items-center justify-center w-9 h-9 rounded-lg border border-slate-200 bg-white hover:border-brand-500 transition" title="الإشعارات">
             🔔
             {% if notif_unread_count and notif_unread_count > 0 %}
             <span class="absolute -top-1 -right-1 bg-rose-500 text-white text-[10px] font-bold rounded-full px-1.5 py-0.5 min-w-[18px] text-center">{{ notif_unread_count }}</span>
             {% endif %}
           </a>
-          {% if current_role not in ('client', 'team_member') %}
-          <button onclick="toggleAgent()" class="btn-accent text-sm">
-            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"/></svg>
-            <span class="hidden sm:inline">المحاسب الذكي</span>
-          </button>
+          {# MARSOUD-DASH-SHELL (2026-08-04) — the user menu took this
+             spot from the المحاسب الذكي button, which moved to the
+             sidebar (🏠 الرئيسية) and now opens its own full page.
+             It gathers the three things that were scattered around the
+             shell: حسابي and تقاريري (top-bar icons, MARSOUD-57.1) and
+             تسجيل الخروج (buried in the sidebar footer under an
+             invisible white-on-white email).
+
+             <details> is the house pattern for a click-to-open menu —
+             there is no Alpine in this project — with a click-away and
+             Escape handler at the bottom of this file.
+
+             portal_emp.* is exempt from plan sub-item gating
+             (plan_gating.endpoint_to_subitem), so this menu is safe for
+             every tenant with no plan changes. #}
+          <details id="user-menu" class="relative">
+            <summary class="list-none cursor-pointer inline-flex items-center gap-2 h-9 px-2.5 rounded-lg border border-slate-200 bg-white hover:border-emerald-500 hover:bg-emerald-50 transition select-none"
+                     title="حسابي" aria-haspopup="true">
+              <span class="text-base leading-none">👤</span>
+              <span class="hidden sm:inline text-sm font-medium text-navy-900 max-w-[10rem] truncate">{{ current_user.full_name }}</span>
+              <svg class="w-3.5 h-3.5 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+            </summary>
+            <div class="absolute left-0 mt-2 w-60 bg-white border border-slate-200 rounded-xl shadow-lg py-1.5 z-50">
+              <div class="px-3 py-2 border-b border-slate-100">
+                <div class="text-sm font-semibold text-navy-900 truncate">{{ current_user.full_name }}</div>
+                <div class="text-xs text-slate-500 truncate" dir="ltr">{{ current_user.email }}</div>
+              </div>
+              {% if my_employee_here %}
+              {# MARSOUD-MC-EMPLOYEE — scoped to the ACTIVE company.
+                 MARSOUD-CUSTODY-NAV-01 (2026-08-09) — custody links
+                 added here so ANY user with an Employee record (owner
+                 / admin / accountant / manager / employee) reaches
+                 their custody pages from the 👤 menu regardless of
+                 role. The role-scoped sidebar branch only covers the
+                 `employee` role; my_employee_here scopes correctly
+                 per active company. #}
+              <a href="{{ url_for('portal_emp.account') }}" class="flex items-center gap-2 px-3 py-2 text-sm text-slate-700 hover:bg-emerald-50 hover:text-emerald-800">
+                <span aria-hidden="true">👤</span><span>حسابي</span>
+              </a>
+              <a href="{{ url_for('portal_emp.daily_reports_list') }}" class="flex items-center gap-2 px-3 py-2 text-sm text-slate-700 hover:bg-emerald-50 hover:text-emerald-800">
+                <span aria-hidden="true">📝</span><span>تقاريري اليومية</span>
+              </a>
+              <a href="{{ url_for('portal_emp.custody_list') }}" class="flex items-center gap-2 px-3 py-2 text-sm text-slate-700 hover:bg-emerald-50 hover:text-emerald-800">
+                <span aria-hidden="true">💵</span><span>عهدتي النقدية</span>
+              </a>
+              <a href="{{ url_for('portal_emp.items_list') }}" class="flex items-center gap-2 px-3 py-2 text-sm text-slate-700 hover:bg-emerald-50 hover:text-emerald-800">
+                <span aria-hidden="true">📦</span><span>عهدي العينية</span>
+              </a>
+              {% endif %}
+              {# MARSOUD-ACCOUNT-DELETION-01 (2026-09-11) — Privacy
+                 policy + delete-my-account links, one dropdown click
+                 away from every page. Required for App Store /
+                 Play Store compliance (Apple guideline 5.1.1(v)). #}
+              <a href="{{ url_for('public.privacy') }}"
+                 target="_blank" rel="noopener"
+                 class="flex items-center gap-2 px-3 py-2 text-sm text-slate-700 hover:bg-emerald-50 hover:text-emerald-800 border-t border-slate-100">
+                <span aria-hidden="true">🔒</span><span>سياسة الخصوصية</span>
+              </a>
+              <a href="{{ url_for('auth.delete_account') }}"
+                 class="flex items-center gap-2 px-3 py-2 text-sm text-red-700 hover:bg-red-50">
+                <span aria-hidden="true">🗑️</span><span>حذف حسابي</span>
+              </a>
+              <form method="POST" action="{{ url_for('auth.logout') }}" class="border-t border-slate-100 mt-1 pt-1">
+                <button type="submit" class="w-full flex items-center gap-2 px-3 py-2 text-sm text-slate-700 hover:bg-red-50 hover:text-red-700 text-right">
+                  <span aria-hidden="true">🚪</span><span>تسجيل الخروج</span>
+                </button>
+              </form>
+            </div>
+          </details>
           {% endif %}
         </div>
       </div>
     </header>
 
-    <div class="px-4 md:px-8 py-6">
+    <div class="px-3 sm:px-6 lg:px-8 py-4 sm:py-6">
       <!-- Flash messages -->
       {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages %}
@@ -385,144 +1378,1010 @@ tailwind.config = {
 
       {% block content %}{% endblock %}
     </div>
+    {# MARSOUD-P29 - footer removed from the internal app #}
   </main>
 
-  <!-- Agent slide-over -->
-  <div id="agent-panel" class="fixed inset-y-0 left-0 w-full sm:w-96 max-w-full bg-white shadow-2xl border-l border-slate-200 transform -translate-x-full transition-transform duration-300 z-50 flex flex-col">
-    <div class="px-5 py-4 border-b border-slate-200 bg-navy-900 text-white">
-      <div class="flex items-center justify-between">
-        <div class="flex items-center gap-2">
-          <div class="w-8 h-8 rounded-full bg-gradient-to-br from-brand-400 to-brand-600 flex items-center justify-center text-sm font-bold">🤖</div>
-          <div>
-            <div class="font-bold">محاسب نزاهة</div>
-            <div class="text-xs text-navy-200">مدعوم بـ Claude</div>
-          </div>
-        </div>
-        <button onclick="toggleAgent()" class="text-white/70 hover:text-white">
-          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-        </button>
-      </div>
-    </div>
-    <div id="agent-messages" class="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50"></div>
-    <div class="p-3 border-t border-slate-200 bg-white">
-      <form id="agent-form" onsubmit="sendAgent(event)" class="flex gap-2">
-        <input id="agent-input" type="text" placeholder="اكتب طلبك… مثلاً: سجل فاتورة 5000 ريال لشركة الأمل"
-               class="input text-sm" autocomplete="off">
-        <button type="submit" id="agent-send" class="btn-primary px-3 py-2">إرسال</button>
-      </form>
-    </div>
-  </div>
+  {# MARSOUD-DASH-SHELL (2026-08-04) — the agent slide-over lived here.
+     Its only trigger was the top-bar button, which the user menu
+     replaced, so the panel and its ~45 lines of fetch/render JS would
+     have been unreachable markup on every page. المحاسب الذكي is now a
+     sidebar item opening the full agent page (agent.index), which was
+     already built and already linked from the dashboard quick actions. #}
 </div>
-<script>
-function toggleAgent() {
-  const p = document.getElementById('agent-panel');
-  p.classList.toggle('-translate-x-full');
-}
-async function sendAgent(e) {
-  e.preventDefault();
-  const input = document.getElementById('agent-input');
-  const text = input.value.trim();
-  if (!text) return;
-  const messages = document.getElementById('agent-messages');
-  messages.innerHTML += `<div class="flex justify-end"><div class="bg-navy-900 text-white rounded-2xl rounded-tl-sm px-4 py-2 max-w-[80%] text-sm">${escapeHtml(text)}</div></div>`;
-  input.value = '';
-  const loading = document.createElement('div');
-  loading.className = 'flex justify-start';
-  loading.innerHTML = '<div class="bg-white border border-slate-200 rounded-2xl rounded-tr-sm px-4 py-2 text-sm text-slate-500"><span class="inline-block animate-pulse">يفكر…</span></div>';
-  messages.appendChild(loading);
-  messages.scrollTop = messages.scrollHeight;
-  document.getElementById('agent-send').disabled = true;
-  try {
-    const res = await fetch('/agent/chat', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({message: text}),
-    });
-    const data = await res.json();
-    loading.remove();
-    if (data.error) {
-      messages.innerHTML += `<div class="text-xs text-red-600 px-2">${escapeHtml(data.error)}</div>`;
-    } else {
-      messages.innerHTML += `<div class="flex justify-start"><div class="bg-white border border-slate-200 rounded-2xl rounded-tr-sm px-4 py-2 max-w-[85%] text-sm whitespace-pre-wrap leading-relaxed">${escapeHtml(data.reply)}</div></div>`;
-      if (data.tools && data.tools.length) {
-        const toolsLabel = data.tools.map(t => t.tool).join(', ');
-        messages.innerHTML += `<div class="text-xs text-slate-400 px-2">🔧 استخدم: ${escapeHtml(toolsLabel)}</div>`;
-      }
-    }
-  } catch (err) {
-    loading.remove();
-    messages.innerHTML += `<div class="text-xs text-red-600 px-2">خطأ في الاتصال</div>`;
-  }
-  document.getElementById('agent-send').disabled = false;
-  messages.scrollTop = messages.scrollHeight;
-}
-function escapeHtml(s) { return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-
-// ─── Mobile sidebar drawer (MARSOUD-33) ────────────────────────────────
-function openSidebar() {
-  const sb = document.getElementById('sidebar');
-  const bd = document.getElementById('sidebar-backdrop');
-  if (!sb || !bd) return;
-  sb.classList.remove('translate-x-full');
-  bd.classList.remove('hidden');
-}
-function closeSidebar() {
-  const sb = document.getElementById('sidebar');
-  const bd = document.getElementById('sidebar-backdrop');
-  if (!sb || !bd) return;
-  // Only close on mobile widths — desktop sidebar stays put
-  if (window.matchMedia('(max-width: 767px)').matches) {
-    sb.classList.add('translate-x-full');
-    bd.classList.add('hidden');
-  }
-}
-// Close drawer when any nav link is clicked on mobile
-document.addEventListener('click', (e) => {
-  const link = e.target.closest('#sidebar a.nav-link');
-  if (link) closeSidebar();
-});
-
-// ─── Collapsible sidebar sections (state persists per section) ─────────
-function _sectionKey(title) { return 'marsoud-sidebar-' + title; }
-function toggleSection(btn) {
-  const sec = btn.parentElement;
-  const body = sec.querySelector('.sidebar-section-body');
-  const chev = btn.querySelector('.chevron');
-  const collapsed = body.classList.toggle('hidden');
-  if (chev) chev.textContent = collapsed ? '▸' : '▾';
-  const title = sec.getAttribute('data-section');
-  if (title) localStorage.setItem(_sectionKey(title), collapsed ? '1' : '0');
-}
-// Restore section state on page load — but if the section contains the
-// active route, force it open regardless of saved state.
-document.addEventListener('DOMContentLoaded', () => {
-  document.querySelectorAll('.sidebar-section').forEach(sec => {
-    const title = sec.getAttribute('data-section');
-    const hasActive = sec.getAttribute('data-has-active') === '1';
-    const body = sec.querySelector('.sidebar-section-body');
-    const chev = sec.querySelector('.chevron');
-    if (!body) return;
-    let collapsed = false;
-    if (hasActive) {
-      collapsed = false;
-    } else {
-      const saved = localStorage.getItem(_sectionKey(title));
-      collapsed = saved === '1';
-    }
-    if (collapsed) {
-      body.classList.add('hidden');
-      if (chev) chev.textContent = '▸';
-    } else {
-      body.classList.remove('hidden');
-      if (chev) chev.textContent = '▾';
-    }
-  });
-});
-</script>
 {% else %}
   {% block guest_content %}{% endblock %}
 {% endif %}
 
 {% block scripts %}{% endblock %}
+
+<script>
+function toggleSection(btn) {
+  const section = btn.closest('.sidebar-section');
+  const body = section.querySelector('.section-body');
+  const chevron = btn.querySelector('.section-chevron');
+  const name = section.getAttribute('data-section');
+  const collapsed = body.classList.toggle('section-collapsed');
+  chevron.classList.toggle('section-collapsed-chevron', collapsed);
+  const state = JSON.parse(localStorage.getItem('marsoud_sidebar') || '{}');
+  state[name] = collapsed ? 'collapsed' : 'open';
+  localStorage.setItem('marsoud_sidebar', JSON.stringify(state));
+}
+// MARSOUD-FORM-ONCE (2026-07-09) — one-shot submit guard for any form
+// that carries `data-once`. On first submit we disable every submit
+// button, swap in a "جاري الإرسال..." label, and reject any further
+// submits until the response reloads the page. Fixes double-comment
+// bugs where clicking twice creates duplicate posts.
+document.addEventListener('submit', function(ev) {
+  const form = ev.target;
+  if (!form.matches || !form.matches('form[data-once]')) return;
+  if (form.dataset._submitted === '1') {
+    ev.preventDefault();
+    return;
+  }
+  form.dataset._submitted = '1';
+  // Allow forms to customise the "in-flight" label via
+  // `data-once-label`. Defaults to "جاري الإرسال..." which fits
+  // comment submissions; a create-task form overrides it to
+  // "جاري الإنشاء..." so the message matches the action.
+  const busyLabel = form.dataset.onceLabel || 'جاري الإرسال...';
+  form.querySelectorAll('button[type="submit"], input[type="submit"]')
+    .forEach(function(btn) {
+      btn.disabled = true;
+      // Preserve the original label so a JS-driven back-nav or
+      // validation-fail flow can restore it if needed.
+      if (btn.dataset._origLabel === undefined) {
+        btn.dataset._origLabel = btn.textContent;
+      }
+      // If the submit is <input>, use .value; otherwise .textContent.
+      if (btn.tagName === 'INPUT') {
+        btn.dataset._origValue = btn.value;
+        btn.value = busyLabel;
+      } else {
+        btn.textContent = busyLabel;
+      }
+    });
+}, true);
+
+// MARSOUD-MENTIONS (2026-07-11) — @-autocomplete on any textarea
+// tagged with `data-mention`. Watches for the `@` trigger, opens a
+// floating dropdown next to the caret, fetches matching users from
+// /users/api/search, and on selection inserts `@[Name](user:ID)`
+// as a Markdown-style token so the backend can parse referenced
+// user_ids without relying on display-name matching (which breaks
+// when a user changes their name later).
+(function() {
+  const _state = {
+    activeTA: null,   // the textarea we're currently working on
+    box: null,        // the floating dropdown element
+    triggerPos: -1,   // caret index where the last `@` was typed
+    items: [],
+    focused: 0,
+  };
+
+  function ensureBox() {
+    if (_state.box) return _state.box;
+    const el = document.createElement('div');
+    el.className = 'mention-box';
+    el.style.cssText = (
+      'position:absolute;z-index:99999;background:#fff;' +
+      'border:1px solid #E2E8F0;border-radius:8px;' +
+      'box-shadow:0 4px 16px -4px rgba(10, 37, 64, 0.15);' +
+      'max-height:240px;overflow:auto;min-width:220px;display:none;' +
+      'font-family:inherit;'
+    );
+    document.body.appendChild(el);
+    _state.box = el;
+    return el;
+  }
+
+  function positionBox(ta) {
+    // Naive but reliable: put the dropdown right below the textarea.
+    const rect = ta.getBoundingClientRect();
+    const box = ensureBox();
+    box.style.top = (window.scrollY + rect.bottom + 4) + 'px';
+    box.style.left = (window.scrollX + rect.left) + 'px';
+  }
+
+  function hideBox() {
+    if (_state.box) _state.box.style.display = 'none';
+    _state.activeTA = null;
+    _state.triggerPos = -1;
+    _state.items = [];
+    _state.focused = 0;
+  }
+
+  function renderItems() {
+    const box = ensureBox();
+    if (!_state.items.length) {
+      box.innerHTML = '<div style="padding:12px;color:#94A3B8;font-size:0.85rem">لا يوجد مستخدمين مطابقين</div>';
+      return;
+    }
+    box.innerHTML = _state.items.map(function(u, i) {
+      const active = (i === _state.focused);
+      return (
+        '<div class="mention-item" data-idx="' + i + '" style="' +
+          'display:flex;align-items:center;gap:8px;padding:8px 12px;' +
+          'cursor:pointer;font-size:0.9rem;' +
+          (active ? 'background:#ECFDF5;' : '') +
+        '">' +
+          '<span style="display:inline-flex;width:28px;height:28px;' +
+            'border-radius:50%;background:#ECFDF5;color:#059669;' +
+            'align-items:center;justify-content:center;font-weight:700;' +
+            'font-size:0.75rem">' + escapeHTML(u.initial || '?') + '</span>' +
+          '<div>' +
+            '<div style="color:#0A2540;font-weight:600">' + escapeHTML(u.name) + '</div>' +
+            (u.email ? '<div style="color:#94A3B8;font-size:0.75rem" dir="ltr">' + escapeHTML(u.email) + '</div>' : '') +
+          '</div>' +
+        '</div>'
+      );
+    }).join('');
+    box.querySelectorAll('.mention-item').forEach(function(el) {
+      el.addEventListener('mousedown', function(ev) {
+        ev.preventDefault();   // don't blur the textarea
+        pickItem(parseInt(el.getAttribute('data-idx'), 10));
+      });
+    });
+  }
+
+  function escapeHTML(s) {
+    return String(s).replace(/[&<>"']/g, function(c) {
+      return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c];
+    });
+  }
+
+  function pickItem(idx) {
+    const u = _state.items[idx];
+    if (!u || !_state.activeTA || _state.triggerPos < 0) {
+      hideBox();
+      return;
+    }
+    const ta = _state.activeTA;
+    const before = ta.value.slice(0, _state.triggerPos);
+    // Skip the `@` + whatever the user typed after it as the query;
+    // caret currently sits at the end of that query.
+    const after = ta.value.slice(ta.selectionStart);
+    const token = '@[' + u.name + '](user:' + u.id + ')';
+    ta.value = before + token + ' ' + after;
+    // Move caret past the inserted token + trailing space.
+    const newPos = (before + token + ' ').length;
+    ta.setSelectionRange(newPos, newPos);
+    hideBox();
+    ta.focus();
+  }
+
+  async function fetchSuggestions(q) {
+    try {
+      const r = await fetch('/users/api/search?q=' + encodeURIComponent(q));
+      if (!r.ok) return [];
+      return await r.json();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  async function refreshFor(ta) {
+    const caret = ta.selectionStart;
+    // Walk backwards from the caret to find the most recent `@`.
+    // Bail if we hit whitespace / newline first — the user isn't in
+    // an active @-context.
+    let i = caret - 1;
+    while (i >= 0) {
+      const ch = ta.value[i];
+      if (ch === '@') break;
+      if (ch === ' ' || ch === '\n' || ch === '\t') { i = -1; break; }
+      i--;
+    }
+    if (i < 0) {
+      hideBox();
+      return;
+    }
+    _state.triggerPos = i;
+    _state.activeTA = ta;
+    const q = ta.value.slice(i + 1, caret);
+    _state.items = await fetchSuggestions(q);
+    _state.focused = 0;
+    positionBox(ta);
+    renderItems();
+    ensureBox().style.display = _state.items.length ? 'block' : 'block';
+  }
+
+  document.addEventListener('input', function(ev) {
+    const t = ev.target;
+    if (!t.matches || !t.matches('textarea[data-mention]')) return;
+    refreshFor(t);
+  });
+
+  document.addEventListener('keydown', function(ev) {
+    if (!_state.activeTA || !_state.box || _state.box.style.display === 'none') return;
+    if (ev.key === 'ArrowDown') {
+      ev.preventDefault();
+      _state.focused = Math.min(_state.focused + 1, _state.items.length - 1);
+      renderItems();
+    } else if (ev.key === 'ArrowUp') {
+      ev.preventDefault();
+      _state.focused = Math.max(_state.focused - 1, 0);
+      renderItems();
+    } else if (ev.key === 'Enter' || ev.key === 'Tab') {
+      if (_state.items.length) {
+        ev.preventDefault();
+        pickItem(_state.focused);
+      }
+    } else if (ev.key === 'Escape') {
+      ev.preventDefault();
+      hideBox();
+    }
+  });
+
+  document.addEventListener('click', function(ev) {
+    if (!_state.box || _state.box.style.display === 'none') return;
+    if (_state.box.contains(ev.target)) return;
+    if (ev.target === _state.activeTA) return;
+    hideBox();
+  });
+})();
+
+document.addEventListener('DOMContentLoaded', function() {
+  const state = JSON.parse(localStorage.getItem('marsoud_sidebar') || '{}');
+  document.querySelectorAll('.sidebar-section').forEach(function(section) {
+    const name = section.getAttribute('data-section');
+    const body = section.querySelector('.section-body');
+    const chevron = section.querySelector('.section-chevron');
+    if (state[name] === 'collapsed' && !body.querySelector('.nav-link.active')) {
+      body.classList.add('section-collapsed');
+      chevron.classList.add('section-collapsed-chevron');
+    } else if (state[name] === 'open') {
+      body.classList.remove('section-collapsed');
+      chevron.classList.remove('section-collapsed-chevron');
+    }
+  });
+  // MARSOUD-42 — restore last full-sidebar state on desktop. Mobile
+  // defaults to hidden regardless; the toggle opens it as a drawer.
+  if (window.matchMedia('(min-width: 768px)').matches) {
+    if (localStorage.getItem('marsoud_sidebar_hidden') === '1') {
+      document.body.classList.add('sidebar-hidden');
+    }
+  }
+});
+
+// MARSOUD-DASH-SHELL — <details> opens on click but has no notion of
+// "click somewhere else to close", so a user menu built on it stays
+// stuck open. Same click-away + Escape shape as the mentions dropdown.
+(function () {
+  var menu = document.getElementById('user-menu');
+  if (!menu) return;
+  document.addEventListener('click', function (ev) {
+    if (!menu.open) return;
+    if (menu.contains(ev.target)) return;
+    menu.open = false;
+  });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape' && menu.open) menu.open = false;
+  });
+})();
+
+// MARSOUD-42 — toggle the whole sidebar (separate from per-section
+// toggle). On desktop, hides the sidebar and expands the main content
+// to full width. On mobile, opens/closes the sidebar as an overlay
+// drawer with a click-away backdrop.
+function toggleSidebar(force) {
+  const isMobile = !window.matchMedia('(min-width: 768px)').matches;
+  const backdrop = document.getElementById('sidebar-backdrop');
+  if (isMobile) {
+    const open = (typeof force === 'boolean')
+      ? force
+      : !document.body.classList.contains('sidebar-open-mobile');
+    document.body.classList.toggle('sidebar-open-mobile', open);
+    if (backdrop) backdrop.classList.toggle('hidden', !open);
+    return;
+  }
+  // Desktop: persist hidden state.
+  const hidden = (typeof force === 'boolean')
+    ? force
+    : !document.body.classList.contains('sidebar-hidden');
+  document.body.classList.toggle('sidebar-hidden', hidden);
+  localStorage.setItem('marsoud_sidebar_hidden', hidden ? '1' : '0');
+}
+</script>
+
+{# MARSOUD-ACTLOG-01 — keep the UserSession.last_seen_at warm. Only
+   runs when the user is authenticated; skipped on /login + /static. #}
+{% if current_user and current_user.is_authenticated %}
+<script>
+  (function(){
+    function _hb(){
+      try { fetch('/heartbeat', {method:'POST', credentials:'same-origin'}); }
+      catch(_){}
+    }
+    // Fire once on load (immediate signal of presence) then every 5 min.
+    setTimeout(_hb, 1500);
+    setInterval(_hb, 5 * 60 * 1000);
+  })();
+</script>
+{% endif %}
+
+<script>
+  /* MARSOUD-MOBILE-SWIPE-TABLES — wrap every .data-table in a
+     .table-scroll scroll container so the table can scroll horizontally
+     WITHOUT dragging the filter form above it along. Also fade the
+     "← اسحب" hint on first scroll. Only active at ≤767px. */
+  (function() {
+    function measureStickyC1(wrap) {
+      // Measure column 1's rendered width and set it as a CSS var so
+      // the sticky col-2 rule can pin against it exactly. Runs on
+      // wrap + on resize.
+      var th1 = wrap.querySelector('table.data-table thead th:first-child');
+      if (!th1) return;
+      var w = Math.ceil(th1.getBoundingClientRect().width);
+      wrap.style.setProperty('--sticky-c1-w', w + 'px');
+    }
+    /* MARSOUD-MOBILE-STACKED-TABLES (2026-08-25) — give every cell the
+       name of its column, so CSS can render a row as a card on phones
+       (`td::before { content: attr(data-label) }`) instead of making the
+       user drag sideways through 8-12 columns.
+
+       Done here, in the pass that already visits every table in the app,
+       so all 112 templates that render a .data-table are covered without
+       editing any of them.
+
+       Cells are classified, not just labelled — a label prefix on a
+       button cell or on an empty-state row reads as broken:
+         · colspan cell  -> full-width, no label (71 templates use
+                            <td colspan> for "لا توجد بيانات")
+         · controls only -> card footer, no label (50 tables end in an
+                            actions column)
+         · truly empty   -> hidden, so cards carry no blank rows        */
+    function stampLabels(t) {
+      if (t.classList.contains('no-stack')) return;
+      var heads = [].map.call(
+        t.querySelectorAll('thead th'),
+        function (th) { return (th.textContent || '').trim(); });
+      if (!heads.length) return;
+
+      [].forEach.call(t.querySelectorAll('tbody tr'), function (tr) {
+        var col = 0;
+        [].forEach.call(tr.children, function (td) {
+          if (td.tagName !== 'TD') return;
+          var span = parseInt(td.getAttribute('colspan') || '1', 10) || 1;
+          var text = (td.textContent || '').trim();
+          var controls = td.querySelectorAll(
+            'button, a, input, select, textarea');
+          var hasControl = controls.length > 0 || !!td.querySelector('form');
+          // Text that comes only from the cell's own controls means the
+          // cell IS the controls — «تعديل حذف» rather than a value.
+          var controlText = [].map.call(controls, function (c) {
+            return (c.textContent || '').trim();
+          }).join('').replace(/\s/g, '');
+          var ctrlOnly = !!controlText
+            && text.replace(/\s/g, '') === controlText;
+          // Two or more controls, or a form, is an action strip. ONE
+          // link is usually the record's own name pointing at its detail
+          // page — that stays a labelled field, not a button row.
+          var isActionStrip = ctrlOnly
+            && (controls.length > 1 || !!td.querySelector('form'));
+
+          if (span > 1) {
+            // Empty-state / summary row — it is not a field of a record.
+            td.classList.add('ms-cell-full');
+          } else if (isActionStrip || (!text && hasControl)) {
+            td.classList.add('ms-cell-actions');
+          } else if (!text && !hasControl) {
+            td.classList.add('ms-cell-empty');
+          } else {
+            // Walk by index honouring earlier colspans, so the label
+            // mapping cannot drift on rows with merged cells.
+            var label = heads[col];
+            if (label) td.setAttribute('data-label', label);
+            // A cell whose header is blank (the usual actions column)
+            // still shouldn't print an empty label.
+            if (!label && hasControl) td.classList.add('ms-cell-actions');
+          }
+          col += span;
+        });
+      });
+      // Only tables this pass actually processed get the card treatment.
+      // A table the JS never reached keeps today's scroll behaviour
+      // rather than half-transforming into something broken.
+      t.setAttribute('data-stacked', '1');
+    }
+
+    function wrapTables() {
+      document.querySelectorAll('table.data-table').forEach(function(t) {
+        stampLabels(t);
+        if (t.parentElement && t.parentElement.classList.contains('table-scroll')) return;
+        var wrap = document.createElement('div');
+        wrap.className = 'table-scroll';
+        t.parentNode.insertBefore(wrap, t);
+        wrap.appendChild(t);
+        measureStickyC1(wrap);
+        // Re-measure after any layout shift (fonts loaded, etc.)
+        setTimeout(function() { measureStickyC1(wrap); }, 100);
+        window.addEventListener('resize', function() { measureStickyC1(wrap); });
+        // Fade the hint on the first user swipe.
+        wrap.addEventListener('scroll', function once() {
+          wrap.classList.add('swiped');
+          wrap.removeEventListener('scroll', once);
+        }, { passive: true });
+      });
+    }
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', wrapTables);
+    } else {
+      wrapTables();
+    }
+
+    /* MARSOUD-MOBILE-STACKED-TABLES (2026-08-25) — tables that arrive by
+       htmx were never processed at all. journals/_results.html and
+       _activity_page.html are swapped in after load, so they got neither
+       .table-scroll nor (now) the card stamping: filtering the journals
+       page — المالية, one of the two the user reported — left a raw
+       overflowing table behind. wrapTables is idempotent (it skips
+       tables already wrapped), so re-running it after every swap is
+       safe. */
+    document.body.addEventListener('htmx:afterSwap', wrapTables);
+  })();
+</script>
+
+<script>
+  /* MARSOUD-MOBILE-LEADS-POLISH — phase-3 UX helpers.
+     - Kanban position dots (auto-generated from .snap-start columns).
+     - Filter FAB visibility toggle based on scroll position.
+     - Collapsible <details.mobile-collapsible> starts open on desktop,
+       remembers its last state on mobile via localStorage. */
+  (function() {
+    function isMobile() {
+      return window.matchMedia('(max-width: 767px)').matches;
+    }
+
+    function setupKanbanDots() {
+      document.querySelectorAll('.kanban-scroll').forEach(function(kb) {
+        var sel = kb.getAttribute('data-dots') || '.kanban-dots';
+        var dotsEl = document.querySelector(sel);
+        if (!dotsEl || dotsEl.dataset.wired) return;
+        var cols = kb.querySelectorAll('.snap-start');
+        if (!cols.length) return;
+        dotsEl.innerHTML = '';
+        cols.forEach(function(_, i) {
+          var d = document.createElement('div');
+          d.className = 'dot' + (i === 0 ? ' active' : '');
+          dotsEl.appendChild(d);
+        });
+        dotsEl.dataset.wired = '1';
+        kb.addEventListener('scroll', function() {
+          var idx = Math.round(Math.abs(kb.scrollLeft) / kb.clientWidth);
+          idx = Math.max(0, Math.min(cols.length - 1, idx));
+          dotsEl.querySelectorAll('.dot').forEach(function(d, i) {
+            d.classList.toggle('active', i === idx);
+          });
+        }, { passive: true });
+      });
+    }
+
+    function setupFilterFab() {
+      var fab = document.querySelector('.filter-fab');
+      if (!fab) return;
+      var targetSel = fab.getAttribute('data-target') || 'details.mobile-collapsible';
+      var target = document.querySelector(targetSel);
+      fab.addEventListener('click', function() {
+        if (target) {
+          target.setAttribute('open', 'open');
+          target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          try { localStorage.setItem('mrs_filter_open', '1'); } catch (_) {}
+        }
+      });
+      // Show the FAB whenever the filter target is NOT in view — that
+      // covers both the "user scrolled past it" case AND the "target
+      // is closed / offscreen because the page is short" case.
+      if (target && 'IntersectionObserver' in window) {
+        var io = new IntersectionObserver(function(entries) {
+          entries.forEach(function(e) {
+            if (e.isIntersecting && target.open) {
+              fab.classList.remove('visible');
+            } else {
+              fab.classList.add('visible');
+            }
+          });
+        }, { threshold: 0.15 });
+        io.observe(target);
+        // Also re-evaluate on toggle so the FAB hides right when the
+        // user opens the panel via the summary tap.
+        target.addEventListener('toggle', function() {
+          if (target.open) fab.classList.remove('visible');
+          else fab.classList.add('visible');
+        });
+      } else {
+        // Legacy fallback — scroll based.
+        window.addEventListener('scroll', function() {
+          if (window.scrollY > 200) fab.classList.add('visible');
+          else fab.classList.remove('visible');
+        }, { passive: true });
+      }
+    }
+
+    function setupCollapsible() {
+      document.querySelectorAll('details.mobile-collapsible').forEach(function(d) {
+        if (!isMobile()) {
+          d.setAttribute('open', 'open');
+          return;
+        }
+        try {
+          if (localStorage.getItem('mrs_filter_open') === '1') {
+            d.setAttribute('open', 'open');
+          } else {
+            d.removeAttribute('open');
+          }
+        } catch (_) {}
+        d.addEventListener('toggle', function() {
+          try {
+            localStorage.setItem('mrs_filter_open', d.open ? '1' : '0');
+          } catch (_) {}
+        });
+      });
+    }
+
+    function boot() {
+      setupCollapsible();
+      setupKanbanDots();
+      setupFilterFab();
+    }
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', boot);
+    } else {
+      boot();
+    }
+  })();
+</script>
+
+
+{% if current_user.is_authenticated and g.active_company and not request.path.startswith('/agent') %}
+<!-- MARSOUD-P111: Floating Marsoud System Guide Widget -->
+<style>
+  .mrs-guide-fab {
+    position: fixed;
+    bottom: 78px;
+    left: 16px;
+    z-index: 990;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 16px;
+    border-radius: 999px;
+    border: 1px solid rgba(255,255,255,0.18);
+    background: linear-gradient(135deg, #0f766e 0%, #115e59 100%);
+    color: #fff;
+    font-family: inherit;
+    font-size: 13.5px;
+    font-weight: 700;
+    box-shadow: 0 8px 24px rgba(15, 118, 110, 0.35);
+    cursor: pointer;
+    transition: transform .18s ease, box-shadow .18s ease;
+  }
+  .mrs-guide-fab:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 28px rgba(15, 118, 110, 0.45);
+  }
+  .mrs-guide-drawer {
+    position: fixed;
+    bottom: 20px;
+    left: 16px;
+    width: 390px;
+    max-width: calc(100vw - 32px);
+    height: 560px;
+    max-height: calc(100vh - 96px);
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 18px;
+    box-shadow: 0 20px 50px rgba(15, 23, 42, 0.22);
+    z-index: 1050;
+    display: none;
+    flex-direction: column;
+    overflow: hidden;
+    direction: rtl;
+  }
+  .mrs-guide-drawer.open { display: flex; }
+  .mrs-guide-head {
+    background: linear-gradient(135deg, #0f766e 0%, #134e4a 100%);
+    color: #fff;
+    padding: 13px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .mrs-guide-head-title { font-weight: 800; font-size: 14.5px; display: flex; align-items: center; gap: 7px; }
+  .mrs-guide-head-sub { font-size: 11px; opacity: 0.85; font-weight: 400; }
+  .mrs-guide-head-btns { display: flex; align-items: center; gap: 6px; }
+  .mrs-guide-icon-btn {
+    background: rgba(255,255,255,0.16);
+    border: none;
+    color: #fff;
+    border-radius: 8px;
+    padding: 5px 9px;
+    font-size: 12px;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .mrs-guide-icon-btn:hover { background: rgba(255,255,255,0.28); }
+  .mrs-guide-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 14px;
+    background: #f8fafc;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .mrs-guide-welcome {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 12px 14px;
+    font-size: 13px;
+    color: #334155;
+    line-height: 1.65;
+  }
+  .mrs-guide-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .mrs-guide-chip {
+    background: #f0fdfa;
+    color: #0f766e;
+    border: 1px solid #99f6e4;
+    border-radius: 999px;
+    padding: 5px 11px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+    text-align: right;
+  }
+  .mrs-guide-chip:hover { background: #ccfbf1; }
+  .mrs-guide-msg {
+    max-width: 88%;
+    padding: 10px 13px;
+    border-radius: 14px;
+    font-size: 13.2px;
+    line-height: 1.7;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .mrs-guide-msg.user {
+    align-self: flex-start;
+    background: #0f766e;
+    color: #fff;
+    border-bottom-right-radius: 4px;
+  }
+  .mrs-guide-msg.assistant {
+    align-self: flex-end;
+    background: #ffffff;
+    color: #1e293b;
+    border: 1px solid #e2e8f0;
+    border-bottom-left-radius: 4px;
+  }
+  .mrs-guide-link-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin: 2px 2px;
+    padding: 2px 9px;
+    border-radius: 7px;
+    background: #f0fdfa;
+    color: #0f766e;
+    border: 1px solid #5eead4;
+    font-weight: 700;
+    font-size: 12.2px;
+    text-decoration: none;
+  }
+  .mrs-guide-link-btn:hover { background: #ccfbf1; }
+  .mrs-guide-foot {
+    padding: 10px 12px;
+    background: #fff;
+    border-top: 1px solid #e2e8f0;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .mrs-guide-input {
+    flex: 1;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    padding: 9px 12px;
+    font-size: 13px;
+    font-family: inherit;
+    outline: none;
+  }
+  .mrs-guide-input:focus { border-color: #0f766e; }
+  .mrs-guide-send {
+    background: #0f766e;
+    color: #fff;
+    border: none;
+    border-radius: 10px;
+    padding: 9px 14px;
+    font-weight: 700;
+    font-size: 13px;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .mrs-guide-send:disabled { opacity: 0.55; cursor: not-allowed; }
+</style>
+
+<button type="button" class="mrs-guide-fab" id="mrsGuideFab" aria-label="ابن الشركة">
+  <span>🧭</span>
+  <span id="mrsGuideFabLabel">ابن الشركة</span>
+</button>
+
+<div class="mrs-guide-drawer" id="mrsGuideDrawer" role="dialog" aria-label="ابن الشركة">
+  <div class="mrs-guide-head">
+    <div>
+      <div class="mrs-guide-head-title">🧭 ابن الشركة</div>
+      <div class="mrs-guide-head-sub">عارف كل شبر في مرصود وبيبني معاك شركتك صح</div>
+    </div>
+    <div class="mrs-guide-head-btns">
+      <a href="/agent/guide" class="mrs-guide-icon-btn" style="text-decoration:none" title="فتح الصفحة الكاملة والأرشيف">الأرشيف ↗</a>
+      <button type="button" class="mrs-guide-icon-btn" id="mrsGuideNewBtn" title="محادثة جديدة">جديد</button>
+      <button type="button" class="mrs-guide-icon-btn" id="mrsGuideCloseBtn" title="إغلاق">✕</button>
+    </div>
+  </div>
+  <div class="mrs-guide-body" id="mrsGuideBody">
+    <div class="mrs-guide-welcome">
+      أهلاً بيك.. أنا <strong>ابن الشركة</strong> 👋<br>
+      مفيش شاشة ولا زرار في مرصود يفوتني، وعيني دايماً على مصلحة شركتك. اسألني في أي وقت — وحتى لو اتنقلت لصفحة تانية وأنا بجهّزلك الرد هتلاقيني مستنيك بالرد هناك:
+      <div class="mrs-guide-chips">
+        <button type="button" class="mrs-guide-chip" data-q="أبدأ إزاي في بناء شركتي على مرصود خطوة بخطوة؟">🚀 أبدأ بناء شركتي إزاي؟</button>
+        <button type="button" class="mrs-guide-chip" data-q="افحص وضع شركتي الحالي وقولي إيه البيانات اللي ناقصة؟">🔍 إيه اللي ناقص في شركتي؟</button>
+        <button type="button" class="mrs-guide-chip" data-q="اشرحلي الشاشة اللي أنا واقف فيها دلوقتي وإزاي أستخدمها صح">📍 اشرحلي الشاشة الحالية</button>
+      </div>
+    </div>
+  </div>
+  <form class="mrs-guide-foot" id="mrsGuideForm">
+    <input type="text" class="mrs-guide-input" id="mrsGuideInput" placeholder="اسأل ابن الشركة: إزاي أعمل كذا؟ فين شاشة كذا؟..." autocomplete="off">
+    <button type="submit" class="mrs-guide-send" id="mrsGuideSend">إرسال</button>
+  </form>
+</div>
+
+<script>
+(function() {
+  var fab = document.getElementById('mrsGuideFab');
+  var fabLabel = document.getElementById('mrsGuideFabLabel');
+  var drawer = document.getElementById('mrsGuideDrawer');
+  var closeBtn = document.getElementById('mrsGuideCloseBtn');
+  var newBtn = document.getElementById('mrsGuideNewBtn');
+  var bodyEl = document.getElementById('mrsGuideBody');
+  var form = document.getElementById('mrsGuideForm');
+  var input = document.getElementById('mrsGuideInput');
+  var sendBtn = document.getElementById('mrsGuideSend');
+  if (!fab || !drawer) return;
+
+  var convId = null;
+  var loadedHistory = false;
+  var msgCount = 0;
+  var pollTimer = null;
+  var PENDING_KEY = 'mrs_guide_pending_v1';
+  var OPEN_KEY = 'mrs_guide_open_v1';
+  var csrfMeta = document.querySelector('meta[name="csrf-token"]');
+  var csrfToken = csrfMeta ? csrfMeta.getAttribute('content') : '';
+
+  function getPending() {
+    try {
+      var raw = sessionStorage.getItem(PENDING_KEY);
+      if (!raw) return null;
+      var obj = JSON.parse(raw);
+      if (!obj || (Date.now() - (obj.ts || 0)) > 90000) {
+        sessionStorage.removeItem(PENDING_KEY);
+        return null;
+      }
+      return obj;
+    } catch (e) { return null; }
+  }
+  function setPending(obj) {
+    try {
+      if (!obj) sessionStorage.removeItem(PENDING_KEY);
+      else sessionStorage.setItem(PENDING_KEY, JSON.stringify(obj));
+    } catch (e) {}
+  }
+
+  function formatGuideText(raw) {
+    var esc = String(raw || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+    esc = esc.replace(/\[([^\]]+)\]\((\/[a-zA-Z0-9_\-\/\?\=\&]+)\)/g, function(_, label, url) {
+      return '<a class="mrs-guide-link-btn" href="' + url + '">↗ ' + label + '</a>';
+    });
+    esc = esc.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    return esc;
+  }
+
+  function appendMsg(role, text) {
+    var div = document.createElement('div');
+    div.className = 'mrs-guide-msg ' + role;
+    if (role === 'assistant') {
+      div.innerHTML = formatGuideText(text);
+    } else {
+      div.textContent = text;
+    }
+    bodyEl.appendChild(div);
+    bodyEl.scrollTop = bodyEl.scrollHeight;
+    return div;
+  }
+
+  function renderMessages(msgs) {
+    bodyEl.querySelectorAll('.mrs-guide-msg').forEach(function(el) { el.remove(); });
+    msgCount = 0;
+    (msgs || []).forEach(function(m) {
+      appendMsg(m.role, m.content);
+      msgCount++;
+    });
+  }
+
+  function stopPolling() {
+    if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+    if (fabLabel) fabLabel.textContent = 'ابن الشركة';
+    sendBtn.disabled = false;
+  }
+
+  function startPendingPolling(pending) {
+    if (pollTimer) return;
+    if (fabLabel) fabLabel.textContent = 'ابن الشركة بيكتب...';
+    sendBtn.disabled = true;
+    var typingEl = bodyEl.querySelector('.mrs-guide-typing');
+    if (!typingEl) {
+      typingEl = appendMsg('assistant', 'ابن الشركة بيجهّزلك الرد...');
+      typingEl.classList.add('mrs-guide-typing');
+    }
+    pollTimer = setInterval(function() {
+      var p = getPending();
+      if (!p) {
+        if (typingEl) typingEl.remove();
+        stopPolling();
+        return;
+      }
+      fetch('/agent/guide/history', { credentials: 'same-origin' })
+        .then(function(r) { return r.json(); })
+        .then(function(d) {
+          var msgs = d.messages || [];
+          if (d.conversation_id) convId = d.conversation_id;
+          var last = msgs.length ? msgs[msgs.length - 1] : null;
+          if (last && last.role === 'assistant' && msgs.length > (p.baseCount || 0)) {
+            setPending(null);
+            renderMessages(msgs);
+            stopPolling();
+            drawer.classList.add('open');
+            fab.style.display = 'none';
+          }
+        })
+        .catch(function() {});
+    }, 1500);
+  }
+
+  function loadHistory(cb) {
+    fetch('/agent/guide/history', { credentials: 'same-origin' })
+      .then(function(r) { return r.json(); })
+      .then(function(d) {
+        loadedHistory = true;
+        if (d.conversation_id) convId = d.conversation_id;
+        renderMessages(d.messages || []);
+        if (cb) cb(d);
+      })
+      .catch(function() { if (cb) cb({}); });
+  }
+
+  function sendMessage(txt) {
+    txt = (txt || '').trim();
+    if (!txt || sendBtn.disabled) return;
+    var baseCount = msgCount;
+    appendMsg('user', txt);
+    msgCount++;
+    input.value = '';
+    sendBtn.disabled = true;
+    if (fabLabel) fabLabel.textContent = 'ابن الشركة بيكتب...';
+
+    setPending({
+      convId: convId,
+      userText: txt,
+      baseCount: baseCount + 1,
+      ts: Date.now()
+    });
+
+    var typing = appendMsg('assistant', 'ابن الشركة بيفحص النظام وشركتك...');
+    typing.classList.add('mrs-guide-typing');
+
+    var headers = { 'Content-Type': 'application/json' };
+    if (csrfToken) headers['X-CSRFToken'] = csrfToken;
+
+    fetch('/agent/guide/chat', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: headers,
+      body: JSON.stringify({
+        message: txt,
+        conversation_id: convId,
+        current_path: window.location.pathname
+      })
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      setPending(null);
+      stopPolling();
+      typing.classList.remove('mrs-guide-typing');
+      if (d.conversation_id) convId = d.conversation_id;
+      if (d.reply) {
+        typing.innerHTML = formatGuideText(d.reply);
+        msgCount++;
+      } else {
+        typing.textContent = d.error || 'حدث خطأ غير متوقع.';
+      }
+      bodyEl.scrollTop = bodyEl.scrollHeight;
+    })
+    .catch(function() {})
+    .finally(function() {
+      if (!getPending()) {
+        stopPolling();
+        input.focus();
+      }
+    });
+  }
+
+  fab.addEventListener('click', function() {
+    drawer.classList.add('open');
+    fab.style.display = 'none';
+    try { sessionStorage.setItem(OPEN_KEY, '1'); } catch (e) {}
+    if (!loadedHistory) loadHistory();
+    setTimeout(function() { input.focus(); }, 60);
+  });
+
+  closeBtn.addEventListener('click', function() {
+    drawer.classList.remove('open');
+    fab.style.display = 'inline-flex';
+    try { sessionStorage.removeItem(OPEN_KEY); } catch (e) {}
+  });
+
+  newBtn.addEventListener('click', function() {
+    setPending(null);
+    stopPolling();
+    var headers = { 'Content-Type': 'application/json' };
+    if (csrfToken) headers['X-CSRFToken'] = csrfToken;
+    fetch('/agent/guide/clear', { method: 'POST', credentials: 'same-origin', headers: headers })
+      .finally(function() {
+        convId = null;
+        msgCount = 0;
+        bodyEl.querySelectorAll('.mrs-guide-msg').forEach(function(el) { el.remove(); });
+      });
+  });
+
+  bodyEl.querySelectorAll('.mrs-guide-chip').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      sendMessage(btn.getAttribute('data-q'));
+    });
+  });
+
+  form.addEventListener('submit', function(e) {
+    e.preventDefault();
+    sendMessage(input.value);
+  });
+
+  var pendingOnLoad = getPending();
+  var wasOpen = false;
+  try { wasOpen = sessionStorage.getItem(OPEN_KEY) === '1'; } catch (e) {}
+  if (pendingOnLoad || wasOpen) {
+    drawer.classList.add('open');
+    fab.style.display = 'none';
+    loadHistory(function(d) {
+      var p = getPending();
+      if (p) {
+        var msgs = d.messages || [];
+        var last = msgs.length ? msgs[msgs.length - 1] : null;
+        if (last && last.role === 'assistant' && msgs.length > (p.baseCount || 0)) {
+          setPending(null);
+        } else {
+          if (!last || last.role !== 'user' || last.content !== p.userText) {
+            appendMsg('user', p.userText);
+          }
+          startPendingPolling(p);
+        }
+      }
+    });
+  }
+})();
+</script>
+{% endif %}
+
 </body>
 </html>

@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{# MARSOUD-CHOOSE-PLAN-HIDE-SIDEBAR (Abdelhamid 2026-07-22) — hide the
+   whole navigation shell so a brand-new owner can't sneak into other
+   parts of the app before picking a plan. #}
+{% set hide_sidebar = true %}
+{% block page_title %}اختر باقتك{% endblock %}
+{% block content %}
+<div class="max-w-5xl mx-auto">
+  <div class="text-center mb-8">
+    <h1 class="text-3xl font-bold text-navy-900 mb-2">🎁 اختر باقتك</h1>
+    <p class="text-slate-600">
+      خلال فترة التجربة (14 يوم) هتجرب <b>كل مميزات النظام</b>
+      بغض النظر عن اختيارك.
+      بعد نهاية التجربة هتتفعّل قيود الباقة اللي اختارتها.
+    </p>
+  </div>
+
+  {# MARSOUD-FIX-CHOOSE-PLAN-SUBMIT (Abdelhamid 2026-07-25) — form
+     gets an explicit id and the confirm button now lives INSIDE
+     the form. The previous layout put the button outside and used
+     document.querySelector('form') to submit it, which picked the
+     header logout form after the hide_sidebar layout added one
+     — clicking تأكيد الاختيار silently logged the user out
+     instead of persisting the plan choice. #}
+  <form method="POST" id="choose-plan-form"
+        class="grid grid-cols-1 md:grid-cols-3 gap-4">
+    {% for plan in plans %}
+    <label class="cursor-pointer">
+      <input type="radio" name="plan_id" value="{{ plan.id }}"
+             class="peer sr-only" {% if loop.first %}checked{% endif %}>
+      <div class="border-2 border-slate-200 rounded-2xl p-6 h-full flex flex-col
+                  peer-checked:border-emerald-500 peer-checked:bg-emerald-50/50
+                  hover:border-emerald-300 transition">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="font-bold text-lg text-navy-900">{{ plan.name_ar or plan.name }}</h3>
+          <span class="peer-checked:text-emerald-600 text-slate-300 text-xl">●</span>
+        </div>
+        {# MARSOUD-MULTI-CURRENCY-PRICING — resolve price to the
+           tenant's chosen base_currency; falls back to EGP when the
+           super-admin didn't set a per-currency row. #}
+        {% set currency = company.base_currency or 'EGP' %}
+        {% set price_m = plan.price_for(currency, 'monthly') %}
+        {% set price_y = plan.price_for(currency, 'yearly') %}
+        {# MARSOUD-CURRENCY-AR — was a third inline currency map. Uses the
+           one dictionary now, like every other currency display. #}
+        {% set currency_label = currency|currency_ar %}
+        {% if price_m %}
+        <div class="text-3xl font-bold text-emerald-700 mb-1">
+          {{ price_m|int }}
+          <span class="text-sm font-normal text-slate-500">{{ currency_label }}/شهر</span>
+        </div>
+        {% if price_y %}
+        <div class="text-xs text-slate-500 mb-3">
+          أو {{ price_y|int }} {{ currency_label }}/سنة
+        </div>
+        {% endif %}
+        {% else %}
+        {# MARSOUD-PLAN-SSOT — was rendering "مجاني" here when
+           Plan.price_for() returned None (missing price row for the
+           tenant's currency). Marsoud has no Free plan — a missing
+           price is a config gap, not a free plan. Say so instead. #}
+        <div class="text-sm text-slate-500 mb-3">السعر غير محدد لهذه العملة — راسل الدعم</div>
+        {% endif %}
+        {% if plan.description %}
+        <p class="text-sm text-slate-600 flex-1">{{ plan.description }}</p>
+        {% endif %}
+      </div>
+    </label>
+    {% endfor %}
+
+    {# MARSOUD-SAAS-BILLING-01 (Batch 5 Ticket 7, 2026-07-29) —
+       billing frequency. Drives the price shown + next-invoice
+       cadence. Monthly by default. #}
+    <div class="col-span-full max-w-md mx-auto mt-6">
+      <label class="block text-sm font-semibold text-slate-700 mb-2 text-center">
+        اختر دورة الفوترة
+      </label>
+      <div class="grid grid-cols-2 gap-2">
+        <label class="cursor-pointer">
+          <input type="radio" name="frequency" value="MONTHLY"
+                 class="peer sr-only" checked>
+          <div class="border-2 border-slate-200 rounded-xl px-4 py-3 text-center
+                      peer-checked:border-emerald-500 peer-checked:bg-emerald-50
+                      hover:border-emerald-300 transition">
+            <div class="font-semibold">شهري</div>
+            <div class="text-xs text-slate-500">دفع كل شهر</div>
+          </div>
+        </label>
+        <label class="cursor-pointer">
+          <input type="radio" name="frequency" value="YEARLY"
+                 class="peer sr-only">
+          <div class="border-2 border-slate-200 rounded-xl px-4 py-3 text-center
+                      peer-checked:border-emerald-500 peer-checked:bg-emerald-50
+                      hover:border-emerald-300 transition">
+            <div class="font-semibold">سنوي</div>
+            <div class="text-xs text-slate-500">وفّر مع الدفع السنوي</div>
+          </div>
+        </label>
+      </div>
+    </div>
+
+    {# MARSOUD-DISCOUNT-COUPONS wiring (Abdelhamid 2026-07-29) —
+       optional coupon field. Validated server-side; bad codes are
+       rejected with a clear message but the plan choice is
+       preserved. Redemption fires ONLY after payment succeeds. #}
+    <div class="col-span-full max-w-md mx-auto mt-6">
+      <label class="block text-sm font-semibold text-slate-700 mb-2">
+        🎁 كود خصم (اختياري)
+      </label>
+      <input type="text" name="coupon_code"
+              placeholder="مثال: WELCOME2026"
+              class="w-full border-2 border-slate-200 rounded-xl px-4 py-3
+                     text-center font-mono uppercase
+                     focus:outline-none focus:border-emerald-500
+                     focus:ring-4 focus:ring-emerald-100 transition">
+      <p class="text-xs text-slate-500 mt-2 text-center">
+        الخصم يُطبّق على أول فاتورة بعد نهاية الفترة التجريبية.
+      </p>
+    </div>
+
+    <div class="col-span-full text-center mt-6">
+      <button type="submit"
+              class="btn-primary text-lg px-8 py-3">
+        ✓ تأكيد الاختيار
+      </button>
+      <p class="text-xs text-slate-500 mt-3">
+        تقدر تغير الاختيار لاحقاً من إعدادات الشركة.
+      </p>
+    </div>
+  </form>
+</div>
+{% endblock %}

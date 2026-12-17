@@ -5,105 +5,288 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>{% block title %}لوحة المالك — مرصود{% endblock %}</title>
 <script src="https://cdn.tailwindcss.com"></script>
-<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Cairo:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
 <script>
 tailwind.config = {
   theme: {
     extend: {
       fontFamily: { sans: ['Cairo', 'system-ui', 'sans-serif'] },
       colors: {
-        ink: { 900: '#0B0F1A', 800: '#11162A', 700: '#1B2240', 200: '#94A3B8' },
-        crimson: { 400: '#FB7185', 500: '#E11D48', 600: '#BE123C', 700: '#9F1239' },
+        ink: { 900: '#FFFFFF', 800: '#F8FAFC', 700: '#F0F7FF', 200: '#64748B' },
+        // MARSOUD-TKT-P1-TOKENS (2026-08-28) — `crimson: {…}` used to
+        // sit here as a misnamed alias whose values were actually the
+        // brand green. Retired. Its only call site (shield tile below)
+        // now uses brand-600 / brand-800, which are byte-identical to
+        // crimson-500 / crimson-700 respectively.
         amber500: '#F59E0B',
+        // MARSOUD-SUPERADMIN-CONTROL-01 T9 (2026-08-08) — aliases so
+        // admin/*.html templates that reference navy/brand/sky
+        // (30+ call sites, none previously defined) now render with
+        // adequate contrast on the light body. Values mirror the
+        // tenant base.html palette so the two sides stay visually
+        // consistent when a user bounces between them.
+        // MARSOUD-TKT-P1-TOKENS (2026-08-28) — brand.800 added
+        // (#064E3B) so the retired crimson.700 has a namesake here.
+        navy:  { 700: '#1E3A8A', 800: '#1E293B', 900: '#0F172A' },
+        brand: { 500: '#059669', 600: '#047857', 700: '#065F46', 800: '#064E3B' },
+        sky:   { 100: '#F0F9FF', 300: '#7DD3FC', 700: '#0369A1',
+                 800: '#075985', 900: '#0C4A6E' },
+      },
+      boxShadow: {
+        // Used by plans_index.html hover state; previously undefined.
+        soft: '0 4px 20px rgba(15, 23, 42, 0.08)',
       },
     },
   },
 };
 </script>
+{# MARSOUD-UI-DESIGN-SYSTEM (2026-08-18) — TKT-06/07/08/09.
+   Same central token layer as the tenant shell. This is what
+   ends the "three parallel design systems" split — tenant shell,
+   admin shell, and dashboard #dash-root all read the same
+   `--ms-*` vars now. #}
+{% include '_design_tokens.html' %}
 <style>
   body {
-    font-family: 'Cairo', sans-serif;
-    background: radial-gradient(120% 80% at 100% 0%, #1B2240 0%, #0B0F1A 60%) fixed;
-    color: #E2E8F0;
+    font-family: 'IBM Plex Sans Arabic', 'Cairo', sans-serif;
+    /* MARSOUD-TKT-P1-TOKENS — body ground via token, matches tenant. */
+    background: var(--ms-app-bg);
+    color: #0F172A;
     min-height: 100vh;
   }
-  .card { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
+  .card { background: white; border: 1px solid #E2E8F0;
           border-radius: 16px; backdrop-filter: blur(8px); }
-  .stat { background: linear-gradient(135deg, rgba(225,29,72,0.18), rgba(190,18,60,0.06));
-          border: 1px solid rgba(225,29,72,0.25); border-radius: 18px; }
-  .stat-muted { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
-                border-radius: 18px; }
-  .input, .select { background: rgba(255,255,255,0.06); color: #E2E8F0;
-                    border: 1px solid rgba(255,255,255,0.12); border-radius: 10px;
+  .stat { background: linear-gradient(135deg, rgba(24,73,169,0.18), rgba(12,36,97,0.06));
+          border: 1px solid rgba(24,73,169,0.25); border-radius: 18px; }
+
+  /* ── MARSOUD-SUPERADMIN-CONTROL-01 T9 (2026-08-08) ────────
+     Every rule below either RESKINS a dark-theme relic for the
+     light body, or DEFINES a class name that admin templates
+     were already referencing but rendered without color. #} */
+
+  /* Stat tiles previously used rgba white-on-white → invisible. */
+  .stat-muted { background: #F8FAFC; border: 1px solid #E2E8F0;
+                border-radius: 18px; color: #0F172A; }
+
+  /* Form fields — same dark-theme relic; now proper light theme. */
+  .input, .select { background: #FFFFFF; color: #0F172A;
+                    border: 1px solid #CBD5E1; border-radius: 10px;
                     padding: 8px 12px; width: 100%; }
-  .input:focus, .select:focus { outline: none; border-color: #FB7185; }
-  .btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px;
-         border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; }
-  .btn-primary { background: linear-gradient(135deg, #E11D48, #9F1239); color: white; }
-  .btn-secondary { background: rgba(255,255,255,0.06); color: #E2E8F0;
-                   border: 1px solid rgba(255,255,255,0.12); }
-  .btn-danger { background: rgba(225,29,72,0.15); color: #FECACA;
-                border: 1px solid rgba(225,29,72,0.4); }
-  .btn:hover { filter: brightness(1.1); }
+  /* MARSOUD-TKT-P1-TOKENS — focus border via --ms-brand; the rgba glow
+     is a translucent form of the brand and has no token today, so
+     stays inline. */
+  .input:focus, .select:focus { outline: none; border-color: var(--ms-brand);
+                                box-shadow: 0 0 0 3px rgba(5,150,105,0.15); }
+  textarea.input { min-height: 68px; resize: vertical; }
+  /* Some templates use .textarea (not .input) for their textareas —
+     alias so they render the same. */
+  .textarea { background: #FFFFFF; color: #0F172A;
+              border: 1px solid #CBD5E1; border-radius: 10px;
+              padding: 8px 12px; width: 100%; min-height: 68px;
+              resize: vertical; }
+
+  /* Buttons — 21 sites use `class="btn-primary"` bare (no `.btn`).
+     Inline the base rules on each variant so bare use renders the
+     same as compound `btn btn-primary`. */
+  .btn, .btn-primary, .btn-secondary, .btn-danger {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 8px 14px; border-radius: 10px;
+    font-size: 13px; font-weight: 600;
+    cursor: pointer; text-decoration: none;
+    transition: filter 0.15s;
+  }
+  /* MARSOUD-TKT-P1-TOKENS (2026-08-28) — unified with tenant .btn-primary.
+     Was `linear-gradient(135deg, #1849A9, #0C2461)` (navy). Design audit
+     finding P0-04 flagged that same class name rendered opposite colors
+     across the two shells; owner watched CTA change identity mid-flow.
+     Now both shells resolve .btn-primary through --ms-brand tokens, so a
+     single palette edit governs the CTA everywhere.
+     Visible change: admin CTAs at 39 sites in 27 files flip navy→green.
+     Risk survey confirmed no admin page renders a .btn-primary on a
+     dark surface, so no clash. */
+  .btn-primary   { background: linear-gradient(135deg, var(--ms-brand-dark) 0%, var(--ms-brand) 100%);
+                   color: #FFFFFF; border: 0; }
+  .btn-secondary { background: #F1F5F9; color: #0F172A;
+                   border: 1px solid #E2E8F0; }
+  .btn-danger    { background: #FEE2E2; color: #B91C1C;
+                   border: 1px solid rgba(225,29,72,0.4); }
+  .btn:hover, .btn-primary:hover, .btn-secondary:hover,
+  .btn-danger:hover { filter: brightness(1.05); }
+
+  /* MARSOUD-TKT-P2-A11Y (2026-08-28) — visible keyboard focus for
+     admin buttons + nav rows. Matches the tenant rule in base.html.
+     `:focus-visible` (not `:focus`) so only keyboard users see it. */
+  .btn-primary:focus-visible,
+  .btn-secondary:focus-visible,
+  .btn-danger:focus-visible,
+  .nav-link:focus-visible {
+    outline: 3px solid var(--ms-brand);
+    outline-offset: 2px;
+  }
+
   .data-table { width: 100%; border-collapse: collapse; }
   .data-table th { text-align: right; font-weight: 600; font-size: 12px;
-                   color: #94A3B8; padding: 10px 12px; border-bottom: 1px solid rgba(255,255,255,0.08); }
-  .data-table td { padding: 12px; font-size: 13px; border-bottom: 1px solid rgba(255,255,255,0.05); }
-  .nav-link.active { background: rgba(225,29,72,0.12); color: #FECACA;
-                     border-right: 3px solid #E11D48; }
+                   color: #64748B; padding: 10px 12px; border-bottom: 1px solid #E2E8F0; }
+  .data-table td { padding: 12px; font-size: 13px; border-bottom: 1px solid #F1F5F9; }
+  /* MARSOUD-TKT-P1-TOKENS — brand hexes via tokens. Byte-identical. */
+  .nav-link.active { background: var(--ms-brand-tint); color: var(--ms-brand-dark);
+                     border-right: 3px solid var(--ms-brand); }
+
   .badge { display: inline-flex; align-items: center; padding: 2px 10px; border-radius: 999px;
            font-size: 11px; font-weight: 600; }
-  .badge-ok { background: rgba(16,185,129,0.15); color: #6EE7B7; }
-  .badge-bad { background: rgba(225,29,72,0.15); color: #FCA5A5; }
-  .badge-neutral { background: rgba(148,163,184,0.15); color: #CBD5E1; }
+  .badge-ok { background: #D1FAE5; color: #047857; }
+  .badge-bad { background: #FEE2E2; color: #B91C1C; }
+  .badge-neutral { background: #F1F5F9; color: #475569; }
+  /* Aliases + variants referenced by admin/subscriptions_index.html,
+     admin/plans_index.html, admin/coupons_index.html etc. Previously
+     rendered as bare pills (no color). */
+  .badge-paid      { background: #D1FAE5; color: #047857; }
+  .badge-cancelled { background: #F1F5F9; color: #475569; }
+  .badge-overdue   { background: #FEE2E2; color: #B91C1C; }
+  .badge-partial   { background: #FEF3C7; color: #92400E; }
+  .badge-amber     { background: #FEF3C7; color: #92400E; }
+  .badge-draft     { background: #E0E7FF; color: #3730A3; }
+  .badge-sent      { background: #DBEAFE; color: #1E40AF; }
+  .badge-refunded  { background: #FCE7F3; color: #9F1239; }
 </style>
 </head>
 <body>
 <div class="flex min-h-screen">
-  <aside class="w-64 fixed inset-y-0 right-0 bg-ink-900/80 backdrop-blur border-l border-white/5 flex flex-col">
-    <div class="p-5 border-b border-white/5">
+  <aside class="w-64 fixed inset-y-0 right-0 bg-ink-900/80 backdrop-blur border-l border-slate-200 flex flex-col">
+    <div class="p-5 border-b border-slate-200">
       <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-crimson-500 to-crimson-700 flex items-center justify-center text-white font-bold">🛡️</div>
+        {# MARSOUD-TKT-P1-TOKENS — was `from-crimson-500 to-crimson-700`;
+           crimson.500 (#047857) = brand.600, crimson.700 (#064E3B) = the
+           newly-added brand.800. Byte-identical gradient, no more
+           misnamed-alias. #}
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-600 to-brand-800 flex items-center justify-center text-white font-bold" aria-hidden="true">🛡️</div>
         <div>
-          <div class="font-bold text-white text-lg leading-none">لوحة المالك</div>
+          <div class="font-bold text-slate-900 text-lg leading-none">لوحة المالك</div>
           <div class="text-[11px] text-ink-200 mt-1">Marsoud Platform Admin</div>
         </div>
       </div>
     </div>
     <nav class="flex-1 py-3 overflow-y-auto">
-      {% set links = [
-        ('superadmin.dashboard', 'النظرة العامة', '📊'),
-        ('superadmin.companies', 'الشركات', '🏢'),
-        ('superadmin.users', 'المستخدمون', '👥'),
-        ('superadmin.audit', 'سجل النشاط', '📜'),
-        ('superadmin.errors_global', 'سجل الأخطاء', '🛑'),
-        ('superadmin.impersonations', 'سجل المعاينات', '👁️'),
+      {# MARSOUD-SUPERADMIN-CONTROL-01 T10 (2026-08-08) — grouped
+         nav. 20 endpoints under 6 section headers so scanning is
+         6 targets, not 20. Order within each section matches the
+         legacy flat order.
+
+         NB: do not put a Jinja comment inside the list literal below.
+         Jinja cannot parse one inside an expression and it fails as a
+         500 on every /admin page — same trap that is documented on the
+         tenant sidebar in base.html. Annotate rows from up here.
+
+         MARSOUD-VBILL-STATUS-VISIBILITY TKT-D nav row (2026-08-24) —
+         `superadmin.vendor_bills_overdue` under المراقبة والسجلات. The
+         page shipped 2026-08-17 with a template but no inbound link
+         from anywhere, so it was reachable only by typing the URL.
+         `flask audit-routes` would have caught it that same day, but
+         that command was itself crashing on a NameError from the
+         f5105ed merge and reported nothing until it was repaired.
+         Filed under المراقبة rather than الاشتراكات والفوترة: that
+         section is the platform billing ITS OWN customers, while this
+         is a cross-tenant view of the tenants' supplier bills. #}
+      {% set nav_sections = [
+        ('الشركات والمستخدمون', [
+          ('superadmin.dashboard',          'النظرة العامة',        '📊'),
+          ('superadmin.companies',          'الشركات',              '🏢'),
+          ('superadmin.companies_inactive', 'الشركات غير النشطة',  '🏚️'),
+          ('superadmin.companies_deleted',  'الشركات المحذوفة',    '🗑️'),
+          ('superadmin.rejected_signups',   'محاولات التسجيل المرفوضة', '🚫'),
+          ('superadmin.users',              'المستخدمون',           '👥'),
+          ('superadmin.impersonations',     'سجل المعاينات',       '👁️'),
+        ]),
+        ('الاشتراكات والفوترة', [
+          ('superadmin.plans_index',           'الباقات',             '📦'),
+          ('superadmin.quotas_index',          'الحدود / Quotas',     '📏'),
+          ('superadmin.coupons_index',         'أكواد الخصم',        '🎟️'),
+          ('superadmin.subscriptions_index',   'الاشتراكات',          '⏰'),
+          ('superadmin.saas_index',            'فوترة SaaS',          '💳'),
+          ('superadmin.subscription_settings', 'إعدادات الاشتراك',  '⚙️'),
+        ]),
+        ('الميزات والذكاء الاصطناعي', [
+          ('superadmin.feature_flags_index', 'مفاتيح الميزات',        '🚩'),
+          ('superadmin.overrides_index',     'استثناءات الشركات',    '🧩'),
+          ('superadmin.ai_control',          'مركز التحكم في الذكاء الاصطناعي', '🧬'),
+          ('superadmin.ai_usage',            'استهلاك الذكاء الاصطناعي', '🤖'),
+          ('superadmin.ai_settings',         'إعدادات الذكاء الاصطناعي', '🧠'),
+        ]),
+        ('الإشعارات والمحتوى', [
+          ('superadmin.broadcasts_index',    'الإشعارات الجماعية',   '📢'),
+          ('superadmin.consent_index',       'سجل الموافقات',        '📋'),
+          ('superadmin.legal',               'المستندات القانونية',  '⚖️'),
+          ('superadmin.help_index',          'مركز المساعدة',        '❓'),
+        ]),
+        ('المراقبة والسجلات', [
+          ('superadmin.ops_health',          'صحة المنصة',           '🩺'),
+          ('superadmin.vendor_bills_overdue', 'فواتير موردين متأخرة', '🧾'),
+          ('superadmin.routes_index',        'تدقيق الروتس',         '🧭'),
+          ('superadmin.audit',               'سجل النشاط',           '📜'),
+          ('superadmin.errors_global',       'سجل الأخطاء',          '🛑'),
+        ]),
+        ('أدوات', [
+          ('superadmin.email_test',          'اختبار الإيميل',      '📨'),
+        ]),
       ] %}
-      {% for endpoint, label, icon in links %}
-      {% set is_active = request.endpoint == endpoint %}
-      <a href="{{ url_for(endpoint) }}"
-         class="nav-link flex items-center gap-3 px-5 py-2.5 text-sm hover:bg-white/5 transition-colors {% if is_active %}active{% endif %}">
-        <span class="text-base">{{ icon }}</span>
-        <span>{{ label }}</span>
-      </a>
+      {% for section_label, items in nav_sections %}
+        <div class="px-5 pt-3 pb-1 text-[10px] font-bold text-ink-200 uppercase tracking-wider">
+          {{ section_label }}
+        </div>
+        {% for endpoint, label, icon in items %}
+        <a href="{{ url_for(endpoint) }}"
+           class="nav-link flex items-center gap-3 px-5 py-2 text-sm hover:bg-slate-100 transition-colors {% if request.endpoint == endpoint %}active{% endif %}">
+          {# MARSOUD-TKT-P0-11-EMOJI-ARIA (2026-08-29) — see base.html. #}
+          <span class="text-base" aria-hidden="true">{{ icon }}</span>
+          <span>{{ label }}</span>
+        </a>
+        {% endfor %}
       {% endfor %}
+      {# MARSOUD-APPROVAL-GATED-SUPERADMIN (2026-08-12) — the
+         approval inbox is only meaningful to the PRIMARY
+         superadmin. Hidden from restricted superadmins because
+         they can't approve anyway (view aborts 403). Pending
+         count queried once per request; cheap indexed COUNT. #}
+      {% if current_user.is_authenticated
+             and current_user.is_superadmin
+             and not current_user.requires_approval %}
+        {% set _pending_n = pending_actions_nav_count() %}
+        <div class="px-5 pt-3 pb-1 text-[10px] font-bold text-ink-200 uppercase tracking-wider">
+          الموافقات
+        </div>
+        <a href="{{ url_for('superadmin.pending_actions') }}"
+           class="nav-link flex items-center gap-3 px-5 py-2 text-sm hover:bg-slate-100 transition-colors {% if request.endpoint == 'superadmin.pending_actions' %}active{% endif %}">
+          <span class="text-base">✅</span>
+          <span class="flex-1">موافقات مُعلَّقة</span>
+          {% if _pending_n %}
+          <span class="badge badge-amber font-mono">{{ _pending_n }}</span>
+          {% endif %}
+        </a>
+      {% endif %}
+      <div class="px-5 pt-4 pb-2 text-[10px] text-ink-200">
+        اضغط
+        <kbd class="px-1 py-0.5 rounded bg-slate-100 border font-mono">Ctrl</kbd>
+        +
+        <kbd class="px-1 py-0.5 rounded bg-slate-100 border font-mono">K</kbd>
+        للبحث السريع
+      </div>
     </nav>
-    <div class="px-4 py-3 border-t border-white/5">
-      <a href="{{ url_for('dashboard.index') }}" class="block text-center text-xs text-ink-200 hover:text-white py-1.5">← العودة للنظام</a>
-      <div class="mt-3 flex items-center justify-between gap-2 bg-white/5 rounded-lg px-3 py-2">
+    <div class="px-4 py-3 border-t border-slate-200">
+      <a href="{{ url_for('dashboard.index') }}" class="block text-center text-xs text-ink-200 hover:text-emerald-700 py-1.5">← العودة للنظام</a>
+      <div class="mt-3 flex items-center justify-between gap-2 bg-slate-50 rounded-lg px-3 py-2">
         <div class="text-xs">
-          <div class="text-white font-semibold leading-tight">{{ current_user.full_name }}</div>
+          <div class="text-slate-900 font-semibold leading-tight">{{ current_user.full_name }}</div>
           <div class="text-ink-200">{{ current_user.email }}</div>
         </div>
-        <a href="{{ url_for('auth.logout') }}" class="text-ink-200 hover:text-white" title="خروج">↩</a>
+        <a href="{{ url_for('auth.logout') }}" class="text-ink-200 hover:text-emerald-700" title="خروج">↩</a>
       </div>
     </div>
   </aside>
 
   <main class="flex-1 mr-64 min-h-screen">
-    <header class="bg-ink-900/60 backdrop-blur border-b border-white/5 sticky top-0 z-30">
+    <header class="bg-white/80 backdrop-blur border-b border-slate-200 sticky top-0 z-30">
       <div class="px-8 py-4 flex items-center justify-between">
-        <h1 class="text-xl font-bold text-white">{% block page_title %}{% endblock %}</h1>
+        <h1 class="text-xl font-bold text-slate-900">{% block page_title %}{% endblock %}</h1>
         <span class="badge badge-bad">SUPER ADMIN</span>
       </div>
     </header>
@@ -121,5 +304,126 @@ tailwind.config = {
     <div class="p-8">{% block content %}{% endblock %}</div>
   </main>
 </div>
+
+{# ─── MARSOUD-SUPERADMIN-CONTROL-01 T10 — Ctrl+K palette overlay ─── #}
+<div id="ck-backdrop" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-40 hidden"
+     onclick="closeCK()"></div>
+<div id="ck-palette" class="fixed inset-x-0 top-24 z-50 hidden px-4">
+  <div class="mx-auto card p-0 shadow-2xl overflow-hidden" style="max-width: 640px;">
+    <div class="flex items-center gap-2 border-b border-slate-200 px-4">
+      <span class="text-slate-500">🔍</span>
+      <input id="ck-input" type="text" autocomplete="off"
+             placeholder="ابحث عن صفحة أو شركة أو مستخدم…"
+             class="flex-1 py-3 bg-transparent outline-none text-sm">
+      <kbd class="text-[10px] text-ink-200 px-1 border rounded font-mono">Esc</kbd>
+    </div>
+    <div id="ck-results" class="max-h-96 overflow-y-auto p-2 text-sm">
+      <div class="text-center text-ink-200 py-6">اكتب للبحث…</div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  const backdrop = document.getElementById('ck-backdrop');
+  const palette  = document.getElementById('ck-palette');
+  const input    = document.getElementById('ck-input');
+  const results  = document.getElementById('ck-results');
+  let items = [];        // flat list of {url, ...}
+  let idx = 0;
+  let debounce = null;
+
+  function openCK() {
+    backdrop.classList.remove('hidden');
+    palette.classList.remove('hidden');
+    input.value = '';
+    idx = 0;
+    fetchResults('');
+    setTimeout(() => input.focus(), 0);
+  }
+  function closeCK() {
+    backdrop.classList.add('hidden');
+    palette.classList.add('hidden');
+  }
+  window.closeCK = closeCK;
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g,
+      c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+  }
+  function highlight() {
+    const nodes = results.querySelectorAll('.ck-item');
+    nodes.forEach((n, i) => {
+      n.classList.toggle('bg-emerald-50', i === idx);
+    });
+    const cur = nodes[idx];
+    if (cur) cur.scrollIntoView({block: 'nearest'});
+  }
+
+  function fetchResults(q) {
+    fetch('/admin/nav-search.json?q=' + encodeURIComponent(q))
+      .then(r => r.json())
+      .then(data => {
+        items = [];
+        let html = '';
+        for (const g of (data.groups || [])) {
+          html += '<div class="px-2 pt-2 pb-1 text-[10px] font-bold text-ink-200 uppercase">'
+               + escapeHtml(g.title) + '</div>';
+          for (const it of g.items) {
+            const i = items.length;
+            html += '<a href="' + escapeHtml(it.url) + '" data-i="' + i + '"'
+                 + ' class="ck-item flex items-center gap-3 px-3 py-2 rounded hover:bg-slate-100">'
+                 + '<span>' + (it.icon || '') + '</span>'
+                 + '<span class="flex-1">' + escapeHtml(it.label) + '</span>'
+                 + (it.hint ? '<span class="text-xs text-ink-200 font-mono">'
+                              + escapeHtml(it.hint) + '</span>' : '')
+                 + '</a>';
+            items.push(it);
+          }
+        }
+        if (!items.length) {
+          html = '<div class="text-center text-ink-200 py-6">لا نتائج.</div>';
+        }
+        results.innerHTML = html;
+        idx = 0;
+        highlight();
+      })
+      .catch(() => {
+        results.innerHTML = '<div class="text-center text-rose-600 py-6">تعذّر البحث.</div>';
+      });
+  }
+
+  // Global keydown — Ctrl+K / Cmd+K opens, Esc closes.
+  document.addEventListener('keydown', function(e) {
+    if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) {
+      e.preventDefault();
+      openCK();
+    } else if (e.key === 'Escape' && !palette.classList.contains('hidden')) {
+      closeCK();
+    }
+  });
+
+  // In-palette arrow / enter navigation.
+  input.addEventListener('keydown', function(e) {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      idx = Math.min(items.length - 1, idx + 1);
+      highlight();
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      idx = Math.max(0, idx - 1);
+      highlight();
+    } else if (e.key === 'Enter' && items[idx]) {
+      window.location.href = items[idx].url;
+    }
+  });
+
+  input.addEventListener('input', function() {
+    clearTimeout(debounce);
+    debounce = setTimeout(() => fetchResults(input.value.trim()), 150);
+  });
+})();
+</script>
+
 </body>
 </html>

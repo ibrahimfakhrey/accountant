@@ -1,22 +1,56 @@
 {% extends "base.html" %}
 {% block page_title %}تشغيل كشف رواتب{% endblock %}
 {% block content %}
+
+{# MARSOUD-PAYROLL-MONTH-PREVIEW (Batch 9 Ticket 4, 2026-08-01)
+   — the year/month selectors used to sit inside the POST form,
+   so changing them had no effect until the user hit "تشغيل".
+   Split into a mini GET form that reloads the page with the
+   chosen month (backend already reads year/month from
+   request.args on GET). The POST form below carries hidden
+   year+month for the actual run. #}
+<form method="GET" action="{{ url_for('payroll.run') }}"
+      class="card p-4 mb-4">
+  <div class="grid grid-cols-3 gap-4 items-end">
+    <div>
+      <label class="block text-sm font-semibold text-slate-700 mb-2">السنة</label>
+      <select name="year" class="select">
+        {% for y in [today.year - 1, today.year, today.year + 1] %}<option value="{{ y }}" {% if y == year %}selected{% endif %}>{{ y }}</option>{% endfor %}
+      </select>
+    </div>
+    <div>
+      <label class="block text-sm font-semibold text-slate-700 mb-2">الشهر</label>
+      <select name="month" class="select">
+        {% for m in range(1, 13) %}<option value="{{ m }}" {% if m == month %}selected{% endif %}>شهر {{ m }}</option>{% endfor %}
+      </select>
+    </div>
+    <button type="submit" class="btn-secondary text-sm">
+      🔍 تحديث المعاينة
+    </button>
+  </div>
+  <p class="text-xs text-slate-500 mt-2">
+    تنقّل بين الشهور لمعاينة بيانات كل شهر (الأيام والغياب التلقائي والمبالغ) قبل الاعتماد. ما بيتسجّلش أي قيد لحد ما تدوس زرار "تشغيل وتسجيل القيد" اللي تحت.
+  </p>
+</form>
+
 <form method="POST" class="space-y-4">
+  {# Carry the currently-previewed year/month with the POST so
+     the run posts against the shown month, not the calendar
+     default. #}
+  <input type="hidden" name="year" value="{{ year }}">
+  <input type="hidden" name="month" value="{{ month }}">
+
   <div class="card p-6">
-    <div class="grid grid-cols-3 gap-4 items-end">
+    <div class="flex items-center justify-between">
       <div>
-        <label class="block text-sm font-semibold text-slate-700 mb-2">السنة</label>
-        <select name="year" class="select">
-          {% for y in [today.year - 1, today.year, today.year + 1] %}<option value="{{ y }}" {% if y == today.year %}selected{% endif %}>{{ y }}</option>{% endfor %}
-        </select>
+        <h3 class="font-bold text-navy-900">معاينة كشف {{ month }}/{{ year }}</h3>
+        <p class="text-xs text-slate-500 mt-1">
+          الراتب النسبي = الأساسي ÷ 30 × عدد أيام العمل.
+          الأوفرتايم/البونص/الخصومات المتغيرة بتدخلها هنا وبتتصفر بعد الكشف.
+          المدفوع فعلياً = الصافي يعني الراتب اتدفع كامل؛ لو قللته بيتسجل الفرق كرصيد مستحق للموظف.
+        </p>
       </div>
-      <div>
-        <label class="block text-sm font-semibold text-slate-700 mb-2">الشهر</label>
-        <select name="month" class="select">
-          {% for m in range(1, 13) %}<option value="{{ m }}" {% if m == month %}selected{% endif %}>شهر {{ m }}</option>{% endfor %}
-        </select>
-      </div>
-      <label class="flex items-center gap-2 text-sm cursor-pointer">
+      <label class="flex items-center gap-2 text-sm cursor-pointer bg-slate-50 rounded-lg px-3 py-2">
         <input type="checkbox" name="send_emails" value="1" checked class="w-4 h-4 rounded text-brand-600">
         <span>📧 إرسال PDF كشف الراتب لكل موظف بالإيميل</span>
       </label>
@@ -25,52 +59,80 @@
 
   <div class="card p-6">
     <h3 class="font-bold text-navy-900 mb-3">تعديل البيانات الشهرية لكل موظف</h3>
-    <p class="text-xs text-slate-500 mb-4">الراتب النسبي = الأساسي ÷ 30 × عدد أيام العمل. الأوفرتايم/البونص/الخصومات المتغيرة بتدخلها هنا وبتتصفر بعد الكشف.</p>
-    <p class="text-xs text-slate-500 mb-2">المدفوع فعلياً = الصافي يعني الراتب اتدفع كامل. لو قللته بيتسجل الفرق كرصيد مستحق لاسم الموظف وتقدر تسدده لاحقاً من صفحته.</p>
     <table class="data-table">
       <thead><tr>
         <th>الموظف</th>
-        <th style="width:5rem">أيام</th>
-        <th style="width:6rem">أوفرتايم</th>
+        <th style="width:6rem">أيام</th>
+        <th style="width:6rem">ساعات أوفر</th><th style="width:6rem">أوفرتايم (مبلغ)</th>
         <th style="width:6rem">بونص</th>
-        <th style="width:6rem">غياب</th>
-        <th style="width:6rem">تأخير</th>
-        <th style="width:6rem">سُلَف</th>
+        <th style="width:6rem">أيام غياب</th><th style="width:8rem">غياب (مبلغ)</th>
+        <th style="width:7rem">تأخير</th>
+        {# MARSOUD-ADVANCES — 6rem fitted the old hardcoded "0" but clips a
+           real installment ("1000.00" rendered as ".00"). Match تأخير. #}
+        <th style="width:8rem">سُلَف</th>
         <th style="width:7rem">المدفوع فعلياً</th>
       </tr></thead>
       <tbody>
         {% for e in employees %}
         {% set default_days = billable_days(e, year, month) if billable_days else 30 %}
-        {% set auto_abs, auto_late_amt, has_ex = (auto_attendance(e, year, month) if auto_attendance else (0.0, 0.0, False)) %}
+        {% set auto_abs, auto_late_amt, has_ex, auto_abs_count = (auto_attendance(e, year, month) if auto_attendance else (0.0, 0.0, False, 0)) %}
+        {% set adv_due = advance_due(e) if advance_due else 0.0 %}
+        {# MARSOUD-COMM-SETTLE — commissions are DERIVED from the rep's
+           open sales_commissions rows, not typed, so there is no input
+           for them. Surfacing the figure here is the only way the
+           operator sees what the run will settle out of 2150 before
+           committing it. #}
+        {% set comm_open = open_commission_total(e) if open_commission_total else 0.0 %}
         <tr>
           <td>
             <div class="font-semibold">{{ e.name }}</div>
-            <div class="text-xs text-slate-500">أساسي: {{ "%.2f"|format(e.basic_salary) }} · بدلات: {{ "%.2f"|format(e.allowances) }}</div>
+            <div class="text-xs text-slate-500">أساسي: {{ e.basic_salary|money }} · بدلات: {{ e.allowances|money }}</div>
             {% if e.start_date and e.start_date.year == year and e.start_date.month == month %}
             <div class="text-xs text-amber-700 mt-1">⚠ تم تعيينه يوم {{ e.start_date.isoformat() }} — الأيام المستحقة افتراضياً: {{ default_days }}</div>
             {% endif %}
             {% if has_ex %}
             <div class="text-xs text-emerald-700 mt-1">✓ محسوب تلقائياً من سجل الحضور</div>
             {% endif %}
+            {% if adv_due > 0 %}
+            <div class="text-xs text-amber-700 mt-1">💵 قسط سلفة مستحق: {{ adv_due|money }}</div>
+            {% endif %}
+            {% if comm_open > 0.005 %}
+            <div class="text-xs text-emerald-700 mt-1"
+                 title="مجموع عمولات المبيعات المفتوحة لهذا المندوب حتى {{ month }}/{{ year }}. هتتضاف للإجمالي وهيتقفل بيها حساب 2150 تلقائياً عند الحفظ.">
+              💼 عمولات مستحقة هتتصفّى: {{ comm_open|money }}
+            </div>
+            {% elif comm_open < -0.005 %}
+            <div class="text-xs text-rose-700 mt-1"
+                 title="رصيد مرحّل سالب (استرداد عمولة). مش هيتخصم من الراتب — هيستهلك أرباح الشهور الجاية.">
+              ⏩ رصيد عمولة مرحّل: {{ comm_open|money }}
+            </div>
+            {% endif %}
           </td>
-          <td><input type="number" name="working_days_{{ e.id }}" value="{{ default_days }}" min="0" max="31" class="input text-sm font-mono"></td>
-          <td><input type="number" name="overtime_{{ e.id }}" step="0.01" value="0" class="input text-sm font-mono"></td>
-          <td><input type="number" name="bonus_{{ e.id }}" step="0.01" value="0" class="input text-sm font-mono"></td>
+          <td><input type="number" name="working_days_{{ e.id }}" value="{{ default_days }}" min="0" max="31" class="input w-full text-sm font-mono"></td>
+          <td><input type="number" name="overtime_hours_{{ e.id }}" step="0.5" value="0" class="input w-full text-sm font-mono"></td><td><input type="number" name="overtime_{{ e.id }}" step="0.01" value="0" class="input w-full text-sm font-mono"></td>
+          <td><input type="number" name="bonus_{{ e.id }}" step="0.01" value="0" class="input w-full text-sm font-mono"></td>
           <td>
-            <input type="number" name="absence_{{ e.id }}" step="0.01" value="{{ "%.2f"|format(auto_abs) }}"
-                   class="input text-sm font-mono {% if has_ex %}bg-emerald-50{% endif %}"
+            <input type="number" name="absence_days_{{ e.id }}" step="1" value="{{ auto_abs_count }}" class="input w-full text-sm font-mono">
+          </td>
+          <td>
+            <input type="number" name="absence_{{ e.id }}" step="0.01" value="{{ auto_abs|money }}"
+                   class="input w-full text-sm font-mono {% if has_ex %}bg-emerald-50{% endif %}"
                    {% if has_ex %}title="افتراضي محسوب من سجل الحضور — يمكنك تعديله للاستبدال اليدوي"{% endif %}>
           </td>
           <td>
-            <input type="number" name="late_{{ e.id }}" step="0.01" value="{{ "%.2f"|format(auto_late_amt) }}"
-                   class="input text-sm font-mono {% if has_ex %}bg-emerald-50{% endif %}"
+            <input type="number" name="late_{{ e.id }}" step="0.01" value="{{ auto_late_amt|money }}"
+                   class="input w-full text-sm font-mono {% if has_ex %}bg-emerald-50{% endif %}"
                    {% if has_ex %}title="افتراضي محسوب من سجل الحضور — يمكنك تعديله للاستبدال اليدوي"{% endif %}>
           </td>
-          <td><input type="number" name="advance_{{ e.id }}" step="0.01" value="0" class="input text-sm font-mono"></td>
-          <td><input type="number" name="amount_paid_{{ e.id }}" step="0.01" placeholder="افتراضي = الصافي" class="input text-sm font-mono"></td>
+          <td>
+            <input type="number" name="advance_{{ e.id }}" step="0.01" value="{{ adv_due|money }}"
+                   class="input w-full text-sm font-mono {% if adv_due > 0 %}bg-amber-50{% endif %}"
+                   {% if adv_due > 0 %}title="قسط السلفة المستحق هذا الشهر — يمكنك تعديله"{% endif %}>
+          </td>
+          <td><input type="number" name="amount_paid_{{ e.id }}" step="0.01" value="{{ e.net|default(0) }}" required class="input w-full text-sm font-mono"></td>
         </tr>
         {% else %}
-        <tr><td colspan="8" class="text-center text-slate-400 py-6">لا يوجد موظفون نشطون</td></tr>
+        <tr><td colspan="10" class="text-center text-slate-500 py-6">لا يوجد موظفون نشطون</td></tr>
         {% endfor %}
       </tbody>
     </table>
@@ -78,7 +140,10 @@
 
   <div class="flex justify-end gap-2">
     <a href="{{ url_for('payroll.index') }}" class="btn-secondary">إلغاء</a>
-    <button type="submit" class="btn-primary" {% if not employees %}disabled{% endif %}>تشغيل وتسجيل القيد</button>
+    <button type="submit" class="btn-primary" {% if not employees %}disabled{% endif %}
+            onclick="return confirm('تأكيد تسجيل قيد راتب شهر {{ month }}/{{ year }}؟');">
+      تشغيل وتسجيل قيد شهر {{ month }}/{{ year }}
+    </button>
   </div>
 </form>
 {% endblock %}

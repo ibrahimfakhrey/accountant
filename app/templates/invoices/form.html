@@ -6,11 +6,42 @@
     <div class="grid grid-cols-3 gap-4">
       <div>
         <label class="block text-sm font-semibold text-slate-700 mb-2">العميل</label>
-        <select name="customer_id" required class="select">
+        <select name="customer_id" id="customer_id" required class="select">
           <option value="">— اختر —</option>
           {% for c in customers %}<option value="{{ c.id }}" {% if invoice and invoice.customer_id == c.id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}
         </select>
-        {% if not customers %}<p class="text-xs text-amber-600 mt-1">لا يوجد عملاء. <a href="{{ url_for('customers.new') }}" class="underline">أضف عميل</a></p>{% endif %}
+        {# MARSOUD-TKT-INVOICE-INLINE-CUSTOMER (2026-08-29) — quick-add
+           trigger. Gated on `partners.manage` so a viewer/salesperson
+           without customer-write rights doesn't see a broken button.
+           When there are no customers at all, the amber inline
+           message below already offers the same action — keep that
+           as the empty-state affordance, show the trigger below the
+           select in the normal case.
+
+           2026-08-30 — style upgrade: was a tiny underlined text
+           link that looked unfinished next to the well-styled
+           select. Now a proper compact outline pill in the brand
+           green with a leading + glyph. Rendered inline-flex so
+           the + and text align on the baseline in RTL. Kept small
+           (px-3 py-1 text-xs) so it sits neatly under the select
+           without competing with the primary "إرسال + تسجيل قيد"
+           button in the footer. #}
+        {# The `brand-*` Tailwind palette in this project is BLUE
+           (#2563EB), not the emerald that the PDFs + CTAs use.
+           Inline the emerald hexes (#059669 = --ms-brand) so the
+           trigger visually agrees with the "إرسال + تسجيل قيد"
+           primary button in the footer and the PDF chrome. #}
+        {% if has_permission('partners.manage') and customers %}
+          <button type="button" id="btn-open-new-customer"
+                  class="mt-2 inline-flex items-center gap-1 px-3 py-1 text-xs font-semibold rounded-lg bg-white transition-colors"
+                  style="border:1px solid #059669;color:#047857;"
+                  onmouseover="this.style.background='#ECFDF5';this.style.borderColor='#047857';"
+                  onmouseout="this.style.background='#ffffff';this.style.borderColor='#059669';">
+            <span class="text-base leading-none" aria-hidden="true">+</span>
+            <span>عميل جديد</span>
+          </button>
+        {% endif %}
+        {% if not customers %}<p class="text-xs text-amber-600 mt-2">لا يوجد عملاء. {% if has_permission('partners.manage') %}<button type="button" id="btn-open-new-customer-empty" class="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg bg-white transition-colors align-middle" style="border:1px solid #059669;color:#047857;" onmouseover="this.style.background='#ECFDF5';this.style.borderColor='#047857';" onmouseout="this.style.background='#ffffff';this.style.borderColor='#059669';"><span class="text-base leading-none" aria-hidden="true">+</span><span>أضف عميل</span></button>{% else %}<a href="{{ url_for('customers.new') }}" class="underline">أضف عميل</a>{% endif %}</p>{% endif %}
       </div>
       <div>
         <label class="block text-sm font-semibold text-slate-700 mb-2">تاريخ الإصدار</label>
@@ -21,13 +52,67 @@
         <input type="date" name="due_date" id="due_date" value="{{ invoice.due_date.isoformat() if invoice else '' }}" required class="input">
       </div>
     </div>
+    {# MARSOUD-INVOICE-FX-01 (2026-09-08) — currency picker on the
+       CREATE form only. Once an invoice exists, its currency is
+       frozen (change via /change_currency for a label swap). The
+       banner underneath fires as soon as the user picks anything
+       other than the base currency so they know the JE gets
+       deferred until collection. #}
+    {% if not invoice %}
+    {% set _base_ccy = (active_company.base_currency or 'EGP')|upper %}
+    <div class="grid grid-cols-2 gap-4 mt-4">
+      <div>
+        <label class="block text-sm font-semibold text-slate-700 mb-2">
+          العملة
+          <span class="text-xs text-slate-500 font-normal">(افتراضي: {{ _base_ccy }})</span>
+        </label>
+        <select name="currency" id="currency" class="select" onchange="_fxBannerSync()">
+          {% for code in (allowed_currencies or [_base_ccy]) %}
+          <option value="{{ code }}"
+                  {% if code == _base_ccy %}selected{% endif %}>
+            {{ code }} — {{ code|currency_ar }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <div id="fx-issue-banner" hidden
+             class="rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs p-2 mt-6">
+          💱 فاتورة بعملة أجنبية — القيد المحاسبي بيتأجل لحد التحصيل.
+          الكاشير هيدخل سعر الصرف يوم استلام الفلوس.
+        </div>
+      </div>
+    </div>
+    <script>
+    (function(){
+      const BASE = "{{ _base_ccy }}";
+      window._fxBannerSync = function(){
+        const s = document.getElementById('currency');
+        const b = document.getElementById('fx-issue-banner');
+        if (!s || !b) return;
+        b.hidden = (s.value === BASE);
+      };
+      // Trigger once on load in case something (a browser autofill,
+      // a back-navigation restore) left the picker on a non-base value.
+      window._fxBannerSync();
+    })();
+    </script>
+    {% endif %}
+
     <div class="grid grid-cols-2 gap-4 mt-4">
       <div>
         <label class="block text-sm font-semibold text-slate-700 mb-2">
           نسبة الضريبة %
-          <span class="text-xs text-slate-400 font-normal">(افتراضي من إعدادات الشركة: {{ active_company.vat_rate }}%)</span>
+          <span class="text-xs text-slate-500 font-normal">(افتراضي من إعدادات الشركة: {{ active_company.vat_rate }}%)</span>
         </label>
-        <input type="number" name="tax_rate" id="tax_rate" step="0.01" value="{{ invoice.tax_rate if invoice else (active_company.vat_rate or 15) }}" class="input" oninput="calcTotals()">
+        {# MARSOUD-INVOICE-TAX-ZERO (Batch 9 Ticket 1, 2026-08-01)
+           — `X or 15` treats Decimal(0) as falsy so 0% companies
+           kept seeing 15% in this input even after Batch 8 Ticket
+           4b flipped the new-company default to 0. Explicit
+           None-check preserves 0. #}
+        <input type="number" name="tax_rate" id="tax_rate" step="0.01"
+               value="{{ invoice.tax_rate if invoice else (active_company.vat_rate if active_company.vat_rate is not none else 0) }}"
+               class="input" oninput="calcTotals()">
       </div>
       <div>
         <label class="block text-sm font-semibold text-slate-700 mb-2">ملاحظات للعميل (تظهر على الفاتورة)</label>
@@ -37,26 +122,42 @@
   </div>
 
   <div class="card p-6">
-    <div class="flex items-center justify-between mb-3">
+    {# MARSOUD-TKT-INVOICE-ITEMS-NUMBERED-QUOTE (2026-08-30) — items
+       are now numbered (#) so people can reference "البند رقم 3" in
+       a phone call or a follow-up email. The "+ بند" trigger moved
+       from the top-right to below the last row so the eye ends
+       naturally on the add-more button after filling a row. #}
+    <div class="mb-3">
       <h3 class="font-bold text-navy-900">البنود</h3>
-      <div class="flex gap-2">
-        <button type="button" onclick="addItem()" class="btn-secondary text-sm">+ بند</button>
-      </div>
     </div>
     <table class="data-table" id="items-table">
       <thead><tr>
+        <th style="width:2.5rem">#</th>
         <th style="width:30%">المنتج / الوصف</th>
         <th>الكمية</th>
         <th>السعر</th>
         <th>الخصم</th>
         <th class="text-left">الصافي</th>
+        {# MARSOUD-COST-CENTERS-03-REVENUE-SPLIT — CC per item so
+           post_invoice_to_ledger can split the revenue credit per
+           bucket. Placed AFTER "الصافي" so all colspans grow by a
+           single trailing empty <td> instead of re-indexing every
+           footer row. #}
+        <th>مركز التكلفة</th>
         <th></th>
       </tr></thead>
       <tbody id="items-body"></tbody>
       <tfoot>
-        <tr><td colspan="4" class="text-left font-semibold py-2">إجمالي البنود</td><td class="text-left font-mono" id="items-total">0.00</td><td></td></tr>
+        {# MARSOUD-TKT-INVOICE-ITEMS-NUMBERED-QUOTE — colspans bumped
+           by 1 to account for the new leading # column (thead + row
+           cells both grew from 6 → 7 cells). #}
+        {# MARSOUD-COST-CENTERS-03-REVENUE-SPLIT — table now has 8
+           columns (added "مركز التكلفة" between "الصافي" and the
+           trailing action column). Every footer row grows by one
+           trailing empty <td> to keep the total column aligned. #}
+        <tr><td colspan="5" class="text-left font-semibold py-2">إجمالي البنود</td><td class="text-left font-mono" id="items-total">0.00</td><td></td><td></td></tr>
         <tr>
-          <td colspan="2" class="text-left font-semibold py-2 text-amber-700">خصم على الفاتورة</td>
+          <td colspan="3" class="text-left font-semibold py-2 text-amber-700">خصم على الفاتورة</td>
           <td>
             <select name="invoice_discount_type" class="select text-sm" onchange="calcTotals()">
               <option value="NONE" {% if not invoice or invoice.invoice_discount_type.value == 'NONE' %}selected{% endif %}>—</option>
@@ -67,18 +168,261 @@
           <td><input type="number" name="invoice_discount_value" step="0.01" value="{{ invoice.invoice_discount_value if invoice else 0 }}" class="input text-sm font-mono" oninput="calcTotals()"></td>
           <td class="text-left font-mono text-amber-600" id="invoice-discount-amt">0.00</td>
           <td></td>
+          <td></td>
         </tr>
-        <tr><td colspan="4" class="text-left py-2">الوعاء الضريبي</td><td class="text-left font-mono" id="taxable-base">0.00</td><td></td></tr>
-        <tr><td colspan="4" class="text-left py-2">الضريبة</td><td class="text-left font-mono" id="tax">0.00</td><td></td></tr>
-        <tr class="border-t-2 border-navy-900"><td colspan="4" class="text-left font-bold py-3">الإجمالي</td><td class="text-left font-mono font-bold" id="total">0.00</td><td></td></tr>
+        <tr><td colspan="5" class="text-left py-2">الوعاء الضريبي</td><td class="text-left font-mono" id="taxable-base">0.00</td><td></td><td></td></tr>
+        <tr><td colspan="5" class="text-left py-2">الضريبة</td><td class="text-left font-mono" id="tax">0.00</td><td></td><td></td></tr>
+        <tr class="border-t-2 border-navy-900"><td colspan="5" class="text-left font-bold py-3">الإجمالي</td><td class="text-left font-mono font-bold" id="total">0.00</td><td></td><td></td></tr>
       </tfoot>
     </table>
+    {# Add-band button moved out of the header, sits under the last row. #}
+    <div class="mt-3">
+      <button type="button" onclick="addItem()" class="btn-secondary text-sm">+ بند</button>
+    </div>
   </div>
 
   <div class="card p-6">
     <h3 class="font-bold text-navy-900 mb-3">ملاحظات داخلية</h3>
     <textarea name="internal_notes" rows="2" placeholder="ملاحظات لفريقك فقط — لن تظهر للعميل" class="textarea">{{ invoice.internal_notes or '' if invoice else '' }}</textarea>
   </div>
+
+  {# MARSOUD-INVOICE-INSTALLMENTS-DISPLAY-01 (2026-09-08) — installment
+     plan + up-front collection, all in one card. Create-only: on edit
+     the /invoices/<id> view page keeps the plan-management surface
+     (add plan, drop plan, collect an installment) so this form stays
+     for authoring only. Collapsed by default via <details> so a plain
+     cash sale doesn't have to look at it. #}
+  {% if not invoice %}
+  <details class="card p-4" id="inst-card">
+    <summary class="cursor-pointer font-bold text-navy-900 list-none flex items-center gap-2">
+      <span class="text-lg">📅</span>
+      <span>تقسيط + دفعة مقدّمة (اختياري)</span>
+      <span class="text-xs text-slate-500 mr-auto">اضغط للفتح</span>
+    </summary>
+
+    {# MARSOUD-INVOICE-CUSTOM-INSTALLMENTS-01 (2026-10-10) — mode
+       toggle.  Default "equal" keeps the pre-existing behaviour
+       byte-identical; "custom" swaps the count/start inputs for a
+       per-row (date, amount) table.  Down-payment + method stay in
+       both modes. #}
+    <div class="mt-4 flex items-center gap-6" role="radiogroup"
+         aria-label="طريقة التقسيط">
+      <label class="flex items-center gap-2 cursor-pointer text-sm">
+        <input type="radio" name="installment_mode" value="equal" checked
+               data-mode-toggle class="w-4 h-4">
+        <span>توزيع متساوي</span>
+      </label>
+      <label class="flex items-center gap-2 cursor-pointer text-sm">
+        <input type="radio" name="installment_mode" value="custom"
+               data-mode-toggle class="w-4 h-4">
+        <span>جدول مخصص</span>
+      </label>
+    </div>
+
+    <div data-mode-pane="equal"
+         class="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3">
+      <label class="block">
+        <span class="text-xs text-slate-600 mb-1 block">عدد الأقساط</span>
+        <input type="number" name="installment_count" min="2" max="24"
+               class="input" placeholder="مثلاً: 3">
+      </label>
+      <label class="block">
+        <span class="text-xs text-slate-600 mb-1 block">تاريخ أول قسط</span>
+        <input type="date" name="installment_start_date" class="input">
+      </label>
+    </div>
+
+    <div data-mode-pane="custom" class="mt-4" hidden>
+      <table class="w-full text-sm" id="custom-rows-table">
+        <thead>
+          <tr class="text-slate-600">
+            <th class="text-right pb-2">تاريخ الاستحقاق</th>
+            <th class="text-right pb-2">المبلغ</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="custom-rows-body">
+          {# JS seeds one empty row on toggle-open #}
+        </tbody>
+      </table>
+      <div class="flex items-center gap-3 mt-2">
+        <button type="button" id="custom-add-row"
+                class="btn btn-outline btn-sm">+ إضافة قسط</button>
+        <button type="button" id="custom-remainder-to-last"
+                class="btn btn-outline btn-sm text-xs">
+          حط المتبقي على آخر قسط
+        </button>
+        <span class="text-xs text-slate-500 mr-auto">
+          الحد الأقصى: 24 قسط
+        </span>
+      </div>
+      <div class="mt-3 grid grid-cols-2 md:grid-cols-4 gap-3 text-xs
+                  bg-slate-50 p-3 rounded-lg">
+        <div><span class="text-slate-500">الإجمالي:</span>
+          <strong class="font-mono" data-live="total">0.00</strong></div>
+        <div><span class="text-slate-500">الدفعة المقدّمة:</span>
+          <strong class="font-mono" data-live="dp">0.00</strong></div>
+        <div><span class="text-slate-500">مجموع الأقساط:</span>
+          <strong class="font-mono" data-live="rows_sum">0.00</strong></div>
+        <div><span class="text-slate-500">غير موزّع:</span>
+          <strong class="font-mono text-amber-700"
+                   data-live="unalloc">0.00</strong></div>
+      </div>
+    </div>
+
+    <div class="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3">
+      <label class="block">
+        <span class="text-xs text-slate-600 mb-1 block">
+          الدفعة المقدّمة (اختياري)
+        </span>
+        <input type="number" name="down_payment_amount" step="0.01" min="0"
+               class="input" id="dp-amount-input"
+               placeholder="مبلغ يُقبض ساعة الإصدار">
+      </label>
+      <label class="block">
+        <span class="text-xs text-slate-600 mb-1 block">
+          طريقة الدفع للمقدّم
+        </span>
+        <select name="down_payment_method_id" class="select">
+          <option value="">— اختر —</option>
+          {% for pm in payment_methods or [] %}
+            <option value="{{ pm.id }}" {% if pm.is_default %}selected{% endif %}>
+              {{ pm.name_ar or pm.name }}
+            </option>
+          {% endfor %}
+        </select>
+      </label>
+    </div>
+    <p class="text-xs text-slate-500 mt-3 leading-relaxed">
+      💡 لو حطّيت "دفعة مقدّمة"، النظام هيخصمها من الإجمالي والباقي يتقسّم
+      على الأقساط بالتساوي (الفرق يذهب لآخر قسط). "حفظ كعرض سعر" بيحفظ
+      الجدول مع العرض، وعند الإرسال يتحوّل لفاتورة بدون إعادة إدخال.
+    </p>
+
+    {# MARSOUD-INVOICE-CUSTOM-INSTALLMENTS-01 — vanilla JS: toggle the
+       panes, maintain the custom-rows table, compute live totals.
+       Reads the invoice total straight off whichever element in the
+       form carries the computed `data-invoice-total` attribute (or
+       falls back to the `grand_total` label on the summary card). #}
+    <script>
+    (function () {
+      const card = document.getElementById('inst-card');
+      if (!card) return;
+      const panes = {
+        equal:  card.querySelector('[data-mode-pane="equal"]'),
+        custom: card.querySelector('[data-mode-pane="custom"]'),
+      };
+      const toggles = card.querySelectorAll('[data-mode-toggle]');
+      const body   = card.querySelector('#custom-rows-body');
+      const dpIn   = document.getElementById('dp-amount-input');
+      const live   = {
+        total:    card.querySelector('[data-live="total"]'),
+        dp:       card.querySelector('[data-live="dp"]'),
+        rows_sum: card.querySelector('[data-live="rows_sum"]'),
+        unalloc:  card.querySelector('[data-live="unalloc"]'),
+      };
+
+      function readInvoiceTotal() {
+        // Pull from the live-computed grand-total label the summary
+        // card renders; defaults to 0 when the form has no lines yet.
+        const el = document.querySelector('[data-invoice-grand-total]')
+                || document.getElementById('grand-total');
+        if (!el) return 0;
+        const n = parseFloat((el.textContent || el.value || '0')
+                              .replace(/[^0-9.\-]/g, ''));
+        return isNaN(n) ? 0 : n;
+      }
+      function fmt(n) { return (Math.round(n * 100) / 100).toFixed(2); }
+      function sumRows() {
+        let s = 0;
+        body.querySelectorAll('input[name="custom_amount[]"]').forEach(i => {
+          const n = parseFloat(i.value || '0');
+          if (!isNaN(n)) s += n;
+        });
+        return s;
+      }
+      function refreshLive() {
+        const total = readInvoiceTotal();
+        const dp    = parseFloat(dpIn.value || '0') || 0;
+        const rs    = sumRows();
+        live.total.textContent    = fmt(total);
+        live.dp.textContent       = fmt(dp);
+        live.rows_sum.textContent = fmt(rs);
+        const u = total - dp - rs;
+        live.unalloc.textContent = fmt(u);
+        live.unalloc.classList.toggle('text-emerald-700',
+                                       Math.abs(u) < 0.005);
+        live.unalloc.classList.toggle('text-amber-700',
+                                       Math.abs(u) >= 0.005);
+      }
+      function addRow(due, amt) {
+        if (body.children.length >= 24) return;
+        const tr = document.createElement('tr');
+        tr.innerHTML =
+          '<td class="py-1 pl-2"><input type="date" name="custom_due_date[]"'
+          + ' class="input input-sm" value="' + (due || '') + '"></td>'
+          + '<td class="py-1 pl-2"><input type="number" step="0.01" min="0"'
+          + ' name="custom_amount[]" class="input input-sm font-mono"'
+          + ' value="' + (amt != null ? amt : '') + '"></td>'
+          + '<td class="py-1"><button type="button" class="btn btn-outline'
+          + ' btn-sm text-rose-600" data-del>×</button></td>';
+        body.appendChild(tr);
+        tr.querySelector('[data-del]').addEventListener('click', () => {
+          tr.remove(); refreshLive();
+        });
+        tr.querySelectorAll('input').forEach(i =>
+          i.addEventListener('input', refreshLive));
+        refreshLive();
+      }
+
+      function setPane(mode) {
+        // Tailwind's `.grid` display utility outranks the HTML
+        // `[hidden]` attribute, so swap a semantic `.hidden` class
+        // (which Tailwind also honors) alongside the attribute.
+        panes.equal.classList.toggle('hidden',  mode !== 'equal');
+        panes.custom.classList.toggle('hidden', mode !== 'custom');
+        panes.equal.hidden  = mode !== 'equal';
+        panes.custom.hidden = mode !== 'custom';
+      }
+      toggles.forEach(r => r.addEventListener('change', () => {
+        const mode = card.querySelector('[data-mode-toggle]:checked').value;
+        setPane(mode);
+        if (mode === 'custom' && body.children.length === 0) {
+          addRow(); addRow(); addRow();
+        }
+        refreshLive();
+      }));
+      document.getElementById('custom-add-row').addEventListener(
+        'click', () => addRow());
+      document.getElementById('custom-remainder-to-last').addEventListener(
+        'click', () => {
+          const rows = body.querySelectorAll(
+            'input[name="custom_amount[]"]');
+          if (!rows.length) return;
+          const total = readInvoiceTotal();
+          const dp    = parseFloat(dpIn.value || '0') || 0;
+          let s = 0;
+          for (let i = 0; i < rows.length - 1; i++) {
+            s += parseFloat(rows[i].value || '0') || 0;
+          }
+          const need = Math.max(0, total - dp - s);
+          rows[rows.length - 1].value = fmt(need);
+          refreshLive();
+        });
+      if (dpIn) dpIn.addEventListener('input', refreshLive);
+      // Re-sync live totals when any invoice line input changes — the
+      // grand-total label is already recomputed by the summary card's
+      // own listener, so a MutationObserver on it keeps our panel in
+      // step without duplicating that math.
+      const totalEl = document.getElementById('grand-total');
+      if (totalEl && window.MutationObserver) {
+        new MutationObserver(refreshLive).observe(totalEl,
+          { childList: true, characterData: true, subtree: true });
+      }
+    })();
+    </script>
+  </details>
+  {% endif %}
 
   <div class="card p-4 flex items-center justify-between bg-sky-50/50 border-sky-100">
     <div class="flex items-center gap-6">
@@ -98,14 +442,88 @@
     {% if invoice %}
     <button type="submit" name="send" value="0" class="btn-primary">حفظ التعديلات</button>
     {% else %}
-    <button type="submit" name="send" value="0" class="btn-secondary">حفظ كمسودة</button>
+    {# MARSOUD-TKT-INVOICE-ITEMS-NUMBERED-QUOTE (2026-08-30) — label
+       changed from "حفظ كمسودة" to "حفظ كعرض سعر". The stored status
+       is still DRAFT (the enum unchanged); this is a wording change
+       only, matching how tenants describe the pre-send state to
+       their customers. #}
+    <button type="submit" name="send" value="0" class="btn-secondary">حفظ كعرض سعر</button>
     <button type="submit" name="send" value="1" class="btn-primary">إرسال + تسجيل قيد</button>
     {% endif %}
   </div>
 </form>
 
+{# MARSOUD-TKT-INVOICE-INLINE-CUSTOMER (2026-08-29) — quick-add
+   customer modal. Sits outside the invoice <form> (nested forms are
+   invalid HTML), submits via fetch() to /customers/quick-create, and
+   on success appends + selects the new option in the invoice's own
+   customer <select>. Hidden by default; opened by the trigger button
+   above. #}
+{% if has_permission('partners.manage') %}
+<div id="new-customer-modal" class="fixed inset-0 bg-slate-900/50 z-50 hidden items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="new-customer-modal-title">
+  <div class="bg-white rounded-lg shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
+    <div class="p-5 border-b border-slate-200 flex items-center justify-between">
+      <h3 id="new-customer-modal-title" class="text-lg font-bold text-slate-900">إضافة عميل جديد</h3>
+      <button type="button" id="btn-close-new-customer" class="text-slate-400 hover:text-slate-600 text-2xl leading-none" aria-label="إغلاق">×</button>
+    </div>
+    <div class="p-5 space-y-4">
+      <div id="new-customer-error" class="hidden bg-red-50 border border-red-200 text-red-700 rounded p-3 text-sm" role="alert"></div>
+      <div>
+        <label class="block text-sm font-semibold text-slate-700 mb-1">الاسم <span class="text-red-600">*</span></label>
+        <input type="text" name="name" id="nc-name" required class="input" autocomplete="off">
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-sm font-semibold text-slate-700 mb-1">الهاتف</label>
+          <input type="text" name="phone" id="nc-phone" class="input" autocomplete="off" dir="ltr">
+        </div>
+        <div>
+          <label class="block text-sm font-semibold text-slate-700 mb-1">البريد الإلكتروني</label>
+          <input type="email" name="email" id="nc-email" class="input" autocomplete="off" dir="ltr">
+        </div>
+      </div>
+      <div>
+        <label class="block text-sm font-semibold text-slate-700 mb-1">العنوان</label>
+        <input type="text" name="address" id="nc-address" class="input" autocomplete="off">
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-sm font-semibold text-slate-700 mb-1">الرقم الضريبي</label>
+          <input type="text" name="tax_number" id="nc-tax" class="input" autocomplete="off" dir="ltr">
+        </div>
+        <div>
+          <label class="block text-sm font-semibold text-slate-700 mb-1">مندوب المبيعات</label>
+          <select name="sales_rep_id" id="nc-rep" class="select">
+            <option value="">— بدون —</option>
+            {% for u in reps or [] %}<option value="{{ u.id }}">{{ u.name or u.email }}</option>{% endfor %}
+          </select>
+        </div>
+      </div>
+      <div>
+        <label class="block text-sm font-semibold text-slate-700 mb-1">نسبة العمولة % <span class="text-xs text-slate-500 font-normal">(اختياري)</span></label>
+        <input type="number" step="0.01" min="0" max="100" name="commission_rate" id="nc-commission" class="input" autocomplete="off" dir="ltr">
+      </div>
+    </div>
+    <div class="p-5 border-t border-slate-200 flex justify-end gap-2">
+      <button type="button" id="btn-cancel-new-customer" class="btn-secondary">إلغاء</button>
+      <button type="button" id="btn-save-new-customer" class="btn-primary">حفظ العميل</button>
+    </div>
+  </div>
+</div>
+{% endif %}
+
 <script>
 let products = [];
+// MARSOUD-COST-CENTERS-03-REVENUE-SPLIT — same shape as
+// journals/form.html:82 + vendor_bills/new_typed.html. Empty array
+// means the tenant has no active CCs, so every row will just show
+// "— بدون —".
+const costCentersData = [
+  {% for cc in cost_centers or [] %}
+    {id:{{cc.id}},code:"{{cc.code|e}}",name:"{{(cc.name_ar or cc.name)|e}}"}
+    {%- if not loop.last %},{% endif %}
+  {% endfor %}
+];
 const existingItems = [
   {% if invoice %}
     {% for i in invoice.items %}
@@ -114,8 +532,12 @@ const existingItems = [
       quantity: {{ i.quantity | float }},
       unit_price: {{ i.unit_price | float }},
       product_id: {{ i.product_id or 'null' }},
+      unit_id: {{ i.unit_id or 'null' }},
       discount_type: "{{ i.discount_type.value if i.discount_type else 'NONE' }}",
       discount_value: {{ i.discount_value | float }},
+      // MARSOUD-COST-CENTERS-03-REVENUE-SPLIT — preserve the item's
+      // CC across DRAFT edits so a saved bucket doesn't reset.
+      cost_center_id: {{ i.cost_center_id or 'null' }},
     }{% if not loop.last %},{% endif %}
     {% endfor %}
   {% endif %}
@@ -135,13 +557,28 @@ function addItem(prefill) {
     .concat(products.map(p => `<option value="${p.id}" data-price="${p.price}" data-name="${escapeAttr(p.name)}">${escapeHtml(p.name)}</option>`))
     .join('');
   tr.innerHTML = `
+    {# MARSOUD-TKT-INVOICE-ITEMS-NUMBERED-QUOTE — leading # cell,
+       filled by renumberRows() below. Kept in `.row-num` class so a
+       future re-order feature can also target it. #}
+    <td class="row-num text-center font-mono text-slate-500 text-sm"></td>
     <td>
       <select name="item_product_id[]" class="select text-sm mb-1" onchange="onProductPick(this)">
         ${productOptions}
       </select>
       <input type="text" name="item_description[]" required value="${escapeAttr(prefill?.description || '')}" placeholder="أو اكتب الوصف يدوياً" class="input text-sm">
+      {% if g.active_company and (g.active_company.features or {}).get('serial_imei') %}
+      <input type="text" name="item_serial_numbers[]" value="${escapeAttr(prefill?.serial_numbers_text || '')}" placeholder="🔢 Serial / IMEI (اختياري - مفصول بفاصلة)" class="input text-xs font-mono mt-1 bg-indigo-50/60">
+      {% endif %}
     </td>
-    <td><input type="number" name="item_quantity[]" step="0.01" value="${prefill?.quantity || 1}" required class="input text-sm font-mono" oninput="calcTotals()" style="width:5rem"></td>
+    <td>
+      <div class="flex gap-1 items-center">
+        <input type="number" name="item_quantity[]" step="0.001" value="${prefill?.quantity || 1}" required class="input text-sm font-mono" oninput="calcTotals()" style="width:4.5rem">
+        {# MARSOUD-UNIT-CONVERSION-01 — hidden until a product with >1 unit is picked. #}
+        <select name="item_unit_id[]" class="select text-xs unit-picker" style="width:5.5rem;display:none">
+          <option value="">—</option>
+        </select>
+      </div>
+    </td>
     <td><input type="number" name="item_unit_price[]" step="0.01" value="${prefill?.unit_price || 0}" required class="input text-sm font-mono" oninput="calcTotals()" style="width:7rem"></td>
     <td>
       <div class="flex gap-1">
@@ -154,11 +591,32 @@ function addItem(prefill) {
       </div>
     </td>
     <td class="text-left font-mono line-total">0.00</td>
-    <td><button type="button" onclick="this.closest('tr').remove(); calcTotals()" class="text-red-500">×</button></td>
+    {# MARSOUD-COST-CENTERS-03-REVENUE-SPLIT — one dropdown per item.
+       "— بدون —" default lands in the unclassified bucket; a picked
+       CC sends this line's share of the split revenue credit into
+       that bucket when the invoice posts. #}
+    <td>
+      <select name="item_cost_center_id[]" class="select text-sm" style="min-width:11rem">
+        <option value="">— بدون —</option>
+        ${costCentersData.map(cc =>
+          `<option value="${cc.id}"${prefill?.cost_center_id == cc.id ? ' selected' : ''}>${cc.code} — ${escapeHtml(cc.name)}</option>`
+        ).join('')}
+      </select>
+    </td>
+    <td><button type="button" onclick="this.closest('tr').remove(); renumberRows(); calcTotals()" class="text-red-500">×</button></td>
   `;
   tbody.appendChild(tr);
+  renumberRows();
   if (prefill?.product_id) {
-    tr.querySelector('select[name="item_product_id[]"]').value = prefill.product_id;
+    const sel = tr.querySelector('select[name="item_product_id[]"]');
+    sel.value = prefill.product_id;
+    // Fire the picker so unit options populate, then restore the
+    // saved unit_id from the existing row.
+    onProductPick(sel);
+    if (prefill.unit_id) {
+      const picker = tr.querySelector('.unit-picker');
+      picker.value = prefill.unit_id;
+    }
   }
   calcTotals();
 }
@@ -169,6 +627,27 @@ function onProductPick(sel) {
   const tr = sel.closest('tr');
   tr.querySelector('input[name="item_description[]"]').value = opt.dataset.name || '';
   tr.querySelector('input[name="item_unit_price[]"]').value = opt.dataset.price || 0;
+  // MARSOUD-UNIT-CONVERSION-01 — populate the unit dropdown from the
+  // product's units. Only shows the picker when >1 unit is defined
+  // (single-base-unit products don't clutter the row).
+  const picker = tr.querySelector('.unit-picker');
+  const p = (products || []).find(x => String(x.id) === opt.value);
+  const units = (p && p.units) || [];
+  if (units.length > 1) {
+    picker.innerHTML = units.map(u =>
+      `<option value="${u.id}"${u.is_base ? ' selected' : ''}>${escapeHtml(u.name)}</option>`
+    ).join('');
+    picker.style.display = '';
+  } else {
+    // Still send the base unit_id so the backend can freeze
+    // base_quantity even when only one unit exists.
+    if (units.length === 1) {
+      picker.innerHTML = `<option value="${units[0].id}" selected>${escapeHtml(units[0].name)}</option>`;
+    } else {
+      picker.innerHTML = '<option value="">—</option>';
+    }
+    picker.style.display = 'none';
+  }
   calcTotals();
 }
 
@@ -205,6 +684,16 @@ function calcTotals() {
   document.getElementById('total').textContent = (taxableBase + tax).toFixed(2);
 }
 
+/* MARSOUD-TKT-INVOICE-ITEMS-NUMBERED-QUOTE — walks the item rows and
+   stamps 1, 2, 3, ... into each row's `.row-num` cell. Called after
+   every add/delete so the numbers stay stable and contiguous. */
+function renumberRows() {
+  document.querySelectorAll('#items-body tr').forEach((tr, i) => {
+    const cell = tr.querySelector('.row-num');
+    if (cell) cell.textContent = String(i + 1);
+  });
+}
+
 function escapeHtml(s) { return (s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function escapeAttr(s) { return escapeHtml(s); }
 
@@ -215,13 +704,160 @@ function escapeAttr(s) { return escapeHtml(s); }
       description: i.description, quantity: i.quantity, unit_price: i.unit_price,
       product_id: i.product_id, discount_type: (i.discount_type && i.discount_type.value) || 'NONE',
       discount_value: i.discount_value,
+      // MARSOUD-COST-CENTERS-03-REVENUE-SPLIT — carry the saved
+      // CC through so a DRAFT edit doesn't reset every row to
+      // "— بدون —".
+      cost_center_id: i.cost_center_id,
     }));
   } else {
     addItem();
-    const today = new Date(); document.getElementById('issue_date').value = today.toISOString().split('T')[0];
-    const due = new Date(today); due.setDate(due.getDate() + 30);
-    document.getElementById('due_date').value = due.toISOString().split('T')[0];
+    // MARSOUD-DUE-DATE-P86
+    function dueKit(defaultOffset) {
+      var iss = document.getElementById('issue_date'), due = document.getElementById('due_date');
+      if (!iss || !due || due.getAttribute('data-due-kit')) return;
+      due.setAttribute('data-due-kit', '1');
+      function iso(d) { var m = d.getMonth() + 1, x = d.getDate(); return d.getFullYear() + '-' + (m < 10 ? '0' : '') + m + '-' + (x < 10 ? '0' : '') + x; }
+      function parse(s) { var p = (s || '').split('-'); return p.length === 3 ? new Date(+p[0], +p[1] - 1, +p[2]) : null; }
+      function add(s, n) { var d = parse(s) || new Date(); d.setDate(d.getDate() + n); return iso(d); }
+      function diff(a, b) { var x = parse(a), y = parse(b); return (x && y) ? Math.round((y - x) / 86400000) : null; }
+      var today = iso(new Date());
+      iss.value = today;
+      due.value = add(today, defaultOffset);
+      var offset = defaultOffset;
+      var box = document.createElement('div');
+      box.style.cssText = 'display:flex;gap:.35rem;flex-wrap:wrap;margin-top:.4rem;align-items:center';
+      var warn = document.createElement('div');
+      warn.style.cssText = 'font-size:.75rem;color:#b45309;margin-top:.3rem;display:none';
+      warn.textContent = 'تاريخ الاستحقاق قبل تاريخ الفاتورة';
+      var btns = [];
+      [[0, 'اليوم'], [7, '7 أيام'], [15, '15 يوم'], [30, '30 يوم'], [60, '60 يوم']].forEach(function (o) {
+        var b = document.createElement('button');
+        b.type = 'button'; b.textContent = o[1]; b._o = o[0];
+        b.style.cssText = 'border:1px solid #E2E8F0;background:#fff;border-radius:999px;padding:.15rem .6rem;font-size:.75rem;cursor:pointer;color:#475569';
+        b.addEventListener('click', function () { offset = o[0]; due.value = add(iss.value || today, offset); paint(); });
+        btns.push(b); box.appendChild(b);
+      });
+      function paint() {
+        var d = diff(iss.value, due.value);
+        btns.forEach(function (b) {
+          var on = (d === b._o);
+          b.style.background = on ? '#047857' : '#fff';
+          b.style.color = on ? '#fff' : '#475569';
+          b.style.borderColor = on ? '#047857' : '#E2E8F0';
+        });
+        warn.style.display = (d !== null && d < 0) ? 'block' : 'none';
+      }
+      due.addEventListener('input', function () { var d = diff(iss.value, due.value); if (d !== null) offset = d; paint(); });
+      iss.addEventListener('input', function () { if (iss.value) due.value = add(iss.value, offset); paint(); });
+      due.parentNode.appendChild(box); due.parentNode.appendChild(warn);
+      paint();
+    }
+    dueKit(0);
   }
+})();
+
+/* MARSOUD-TKT-INVOICE-INLINE-CUSTOMER (2026-08-29) — quick-add
+   customer flow. Wire triggers → open modal, save → POST to
+   /customers/quick-create, on 200 append + select the new option
+   without leaving the invoice draft. */
+(function(){
+  const modal = document.getElementById('new-customer-modal');
+  if (!modal) return;  /* modal isn't in the DOM when partners.manage is denied */
+  const openBtns = [
+    document.getElementById('btn-open-new-customer'),
+    document.getElementById('btn-open-new-customer-empty'),
+  ].filter(Boolean);
+  const closeBtns = [
+    document.getElementById('btn-close-new-customer'),
+    document.getElementById('btn-cancel-new-customer'),
+  ];
+  const saveBtn = document.getElementById('btn-save-new-customer');
+  const errorEl = document.getElementById('new-customer-error');
+  const nameEl  = document.getElementById('nc-name');
+  const select  = document.getElementById('customer_id');
+
+  function open() {
+    errorEl.classList.add('hidden'); errorEl.textContent = '';
+    ['nc-name','nc-phone','nc-email','nc-address','nc-tax','nc-commission']
+      .forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+    const rep = document.getElementById('nc-rep'); if (rep) rep.value = '';
+    modal.classList.remove('hidden'); modal.classList.add('flex');
+    setTimeout(() => nameEl && nameEl.focus(), 30);
+  }
+  function close() {
+    modal.classList.add('hidden'); modal.classList.remove('flex');
+  }
+
+  openBtns.forEach(b => b.addEventListener('click', open));
+  closeBtns.forEach(b => b.addEventListener('click', close));
+  modal.addEventListener('click', e => { if (e.target === modal) close(); });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !modal.classList.contains('hidden')) close();
+  });
+
+  saveBtn.addEventListener('click', async () => {
+    errorEl.classList.add('hidden'); errorEl.textContent = '';
+    const name = (nameEl.value || '').trim();
+    if (!name) {
+      errorEl.textContent = 'الاسم مطلوب';
+      errorEl.classList.remove('hidden');
+      nameEl.focus();
+      return;
+    }
+    const body = new URLSearchParams();
+    body.set('name', name);
+    body.set('phone',    document.getElementById('nc-phone').value || '');
+    body.set('email',    document.getElementById('nc-email').value || '');
+    body.set('address',  document.getElementById('nc-address').value || '');
+    body.set('tax_number', document.getElementById('nc-tax').value || '');
+    body.set('sales_rep_id', document.getElementById('nc-rep').value || '');
+    body.set('commission_rate', document.getElementById('nc-commission').value || '');
+
+    saveBtn.disabled = true;
+    saveBtn.textContent = 'جارٍ الحفظ...';
+    try {
+      const res = await fetch("{{ url_for('customers.quick_create') }}", {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'Accept': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        body: body.toString(),
+        credentials: 'same-origin',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        errorEl.textContent = (data && data.error) || 'تعذّر إضافة العميل';
+        errorEl.classList.remove('hidden');
+        return;
+      }
+      /* Insert-then-select. `customers` came sorted by name from the
+         server, so we honor that order on the client side too. */
+      const opt = document.createElement('option');
+      opt.value = String(data.id); opt.textContent = data.name;
+      let inserted = false;
+      for (const existing of select.options) {
+        if (existing.value && existing.textContent > data.name) {
+          select.insertBefore(opt, existing);
+          inserted = true;
+          break;
+        }
+      }
+      if (!inserted) select.appendChild(opt);
+      select.value = String(data.id);
+      /* Fire `change` in case downstream JS (e.g. autofill of terms)
+         watches for it. Cheap and future-proof. */
+      select.dispatchEvent(new Event('change', {bubbles: true}));
+      close();
+    } catch (err) {
+      errorEl.textContent = 'خطأ في الاتصال بالخادم';
+      errorEl.classList.remove('hidden');
+    } finally {
+      saveBtn.disabled = false;
+      saveBtn.textContent = 'حفظ العميل';
+    }
+  });
 })();
 </script>
 {% endblock %}

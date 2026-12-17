@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block page_title %}سجل نشاطي{% endblock %}
+{% block content %}
+{# MARSOUD-ACTIVITY-PAGE-P93 — employee's own activity log (read-only, last 90
+   days, own account only). The panel itself lives in _activity_page.html. #}
+<style>.ap-wrap{max-width:1000px;margin:0 auto}</style>
+<div class="ap-wrap">
+  <div class="ap-head">
+    <div>
+      <h2 class="ap-title">📜 سجل نشاطي</h2>
+      <div class="ap-sub">جلساتك والعمليات اللي عملتها — قراءة فقط، آخر 90 يوم بحد أقصى، ولحسابك أنت فقط.</div>
+    </div>
+    <a href="{{ url_for('portal_emp.account') }}" class="ap-back">↪ العودة لحسابي</a>
+  </div>
+  {% include "_activity_page.html" %}
+</div>
+{% endblock %}

@@ -1,8 +1,31 @@
 {% extends "base.html" %}
+{% import '_macros.html' as ui %}
 {% block page_title %}فاتورة {{ invoice.number }}{% endblock %}
 {% block content %}
-<div class="grid grid-cols-3 gap-4">
-  <div class="card p-6 col-span-2">
+{# MARSOUD-INVOICE-VIEW-P110 — top nav, KPI summary strip, responsive 3-col grid & serial display #}
+<div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+  <div class="flex flex-wrap items-center gap-2 text-sm">
+    <a href="{{ url_for('invoices.index') }}" class="btn-secondary text-xs">← كل الفواتير</a>
+    {% if invoice.customer %}
+    <a href="{{ url_for('party_ledger.index', kind='customer', party_id=invoice.customer.id) }}" class="btn-secondary text-xs">📒 كشف حساب {{ invoice.customer.name }}</a>
+    {% endif %}
+    {% if invoice.journal_entry_id %}
+    <a href="{{ url_for('journal.view', entry_id=invoice.journal_entry_id) }}" class="btn-secondary text-xs">🧾 القيد المحاسبي</a>
+    {% endif %}
+  </div>
+  <div class="flex items-center gap-2">
+    <button type="button" onclick="window.print()" class="btn-secondary text-xs">🖨 طباعة سريعة</button>
+  </div>
+</div>
+
+<div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
+  {{ ui.stat_tile("💰 إجمالي الفاتورة", (invoice.total|money) ~ " " ~ (invoice.currency|currency_ar), hint=("رقم " ~ invoice.number)) }}
+  {{ ui.stat_tile("✅ المدفوع", ((invoice.paid_amount or 0)|money) ~ " " ~ (invoice.currency|currency_ar), hint="المحصّل حتى الآن", tone="brand") }}
+  {{ ui.stat_tile("⏳ المتبقي", (invoice.balance|money) ~ " " ~ (invoice.currency|currency_ar), hint=("مسددة بالكامل" if invoice.balance <= 0.01 else "مستحق التحصيل"), tone=("warning" if invoice.balance > 0.01 else "brand")) }}
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+  <div class="card p-6 lg:col-span-2">
     {# MARSOUD-23 — company branding header (logo + name + VAT) #}
     <div class="bg-gradient-to-l from-navy-900 to-navy-700 text-white -m-6 mb-6 px-6 py-5 rounded-t-2xl flex items-center justify-between">
       <div class="flex items-center gap-3">
@@ -22,8 +45,14 @@
       </div>
     </div>
     <div class="flex items-center justify-end gap-2 mb-6">
-      {% set status_class = {'DRAFT':'badge-draft','SENT':'badge-sent','PAID':'badge-paid','PARTIALLY_PAID':'badge-partial','OVERDUE':'badge-overdue','CANCELLED':'badge-cancelled','REFUNDED':'badge-refunded','PARTIALLY_REFUNDED':'badge-refunded'} %}
-      <span class="badge {{ status_class.get(invoice.status.value, 'badge-draft') }} text-base px-3 py-1.5">{{ invoice.status.value }}</span>
+      {# MARSOUD-TKT-P0-05-MACROS (2026-08-28) — retired inline status_class
+         dict. Also upgrades the raw enum (`SENT`) to a proper Arabic label
+         (`مرسلة`) — user-visible improvement over the old raw-enum badge. #}
+      {{ ui.status_badge(invoice.status.value, kind='invoice') }}
+      {% set _pdf_full = request.url_root.rstrip('/') ~ url_for('invoices.preview_pdf', invoice_id=invoice.id) %}
+      {% set _wa_msg = 'مرحباً ' ~ invoice.customer.name ~ '، مرفق تفاصيل فاتورة رقم ' ~ invoice.number ~ ' بقيمة ' ~ (invoice.total|money) ~ ' ' ~ (invoice.currency|currency_ar) ~ '. للاطلاع على الفاتورة: ' ~ _pdf_full %}
+      <a href="{{ build_wa_url(invoice.customer.phone, _wa_msg) }}" target="_blank" rel="noopener"
+         class="btn-secondary text-sm border-emerald-300 text-emerald-700 hover:bg-emerald-50">💬 إرسال واتساب</a>
       <a href="{{ url_for('invoices.preview_pdf', invoice_id=invoice.id) }}" target="_blank" class="btn-secondary text-sm">👁 معاينة PDF</a>
       {% if invoice.status.value == 'DRAFT' %}
       <a href="{{ url_for('invoices.edit', invoice_id=invoice.id) }}" class="btn-secondary text-sm">✏️ تعديل</a>
@@ -40,6 +69,20 @@
         <div class="text-xs text-slate-500 mb-1">التواريخ</div>
         <div class="text-sm">إصدار: {{ invoice.issue_date.isoformat() }}</div>
         <div class="text-sm">استحقاق: {{ invoice.due_date.isoformat() }}</div>
+        {# MARSOUD-INVOICE-CREATOR (Abdelhamid 2026-07-13) — surface the
+           full creation timestamp + author. Falls back to the cashier
+           for POS invoices that predate the created_by_id column, and
+           to "غير معروف" for legacy manual invoices with no recorded
+           creator. #}
+        {% set _creator = invoice.created_by or invoice.cashier %}
+        {% if invoice.created_at %}
+        <div class="text-sm text-slate-500 mt-1 pt-1 border-t border-slate-100">
+          أُنشئت: {{ invoice.created_at | company_dt('%Y-%m-%d %H:%M') }}
+        </div>
+        {% endif %}
+        <div class="text-sm text-slate-500">
+          بواسطة: {% if _creator %}<span class="text-navy-900 font-semibold">{{ _creator.full_name }}</span>{% else %}<span class="text-slate-500">غير معروف</span>{% endif %}
+        </div>
       </div>
     </div>
 
@@ -50,27 +93,39 @@
         <tr>
           <td>
             {{ item.description }}
-            {% if item.product %}<span class="text-xs text-slate-400">({{ item.product.name }})</span>{% endif %}
+            {% if item.product %}<span class="text-xs text-slate-500">({{ item.product.name }})</span>{% endif %}
+              {% if item.serial_numbers_text and ((g.active_company.features or {}).get('serial_imei') if g.active_company else False) %}
+                <div class="text-[11px] font-mono text-indigo-700 bg-indigo-50/70 rounded px-1.5 py-0.5 mt-1 inline-block">🔢 IMEI / Serial: {{ item.serial_numbers_text }}</div>
+              {% endif %}
           </td>
-          <td class="font-mono">{{ "%.2f"|format(item.quantity) }}</td>
-          <td class="font-mono">{{ "%.2f"|format(item.unit_price) }}</td>
+          <td class="font-mono">
+            {{ item.quantity|money }}
+            {# MARSOUD-UNIT-CONVERSION-01 — show unit + base equivalent. #}
+            {% if item.unit %}
+              <span class="text-xs text-slate-500">{{ item.unit.unit_name }}</span>
+              {% if not item.unit.is_base and item.base_quantity is not none %}
+                <div class="text-[10px] text-slate-500">= {{ item.base_quantity|money }} {{ item.product.base_unit.unit_name if item.product and item.product.base_unit else '' }}</div>
+              {% endif %}
+            {% endif %}
+          </td>
+          <td class="font-mono">{{ item.unit_price|money }}</td>
           <td class="font-mono text-amber-600">
             {% if item.discount_type.value == 'PERCENT' %}{{ item.discount_value }}%
-            {% elif item.discount_type.value == 'FIXED' %}{{ "%.2f"|format(item.discount_value) }}
+            {% elif item.discount_type.value == 'FIXED' %}{{ item.discount_value|money }}
             {% else %}—{% endif %}
           </td>
-          <td class="text-left font-mono">{{ "%.2f"|format(item.line_total) }}</td>
+          <td class="text-left font-mono">{{ item.line_total|money }}</td>
         </tr>
         {% endfor %}
-        <tr><td colspan="4" class="text-left font-semibold py-2">إجمالي البنود</td><td class="text-left font-mono">{{ "%.2f"|format(invoice.subtotal) }}</td></tr>
+        <tr><td colspan="4" class="text-left font-semibold py-2">إجمالي البنود</td><td class="text-left font-mono">{{ invoice.subtotal|money }}</td></tr>
         {% if invoice.invoice_discount_amount and invoice.invoice_discount_amount > 0 %}
-        <tr><td colspan="4" class="text-left font-semibold py-2 text-amber-600">خصم الفاتورة</td><td class="text-left font-mono text-amber-600">−{{ "%.2f"|format(invoice.invoice_discount_amount) }}</td></tr>
-        <tr><td colspan="4" class="text-left py-2">الوعاء الضريبي</td><td class="text-left font-mono">{{ "%.2f"|format(invoice.taxable_base) }}</td></tr>
+        <tr><td colspan="4" class="text-left font-semibold py-2 text-amber-600">خصم الفاتورة</td><td class="text-left font-mono text-amber-600">−{{ invoice.invoice_discount_amount|money }}</td></tr>
+        <tr><td colspan="4" class="text-left py-2">الوعاء الضريبي</td><td class="text-left font-mono">{{ invoice.taxable_base|money }}</td></tr>
         {% endif %}
-        <tr><td colspan="4" class="text-left py-2">الضريبة ({{ "%.2f"|format(invoice.tax_rate) }}%)</td><td class="text-left font-mono">{{ "%.2f"|format(invoice.tax_amount) }}</td></tr>
-        <tr class="border-t-2 border-navy-900"><td colspan="4" class="text-left font-bold py-3">الإجمالي</td><td class="text-left font-mono font-bold text-lg">{{ "%.2f"|format(invoice.total) }} {{ invoice.currency }}</td></tr>
-        <tr><td colspan="4" class="text-left text-emerald-600 py-2">المدفوع</td><td class="text-left font-mono text-emerald-600">{{ "%.2f"|format(invoice.paid_amount or 0) }}</td></tr>
-        <tr><td colspan="4" class="text-left font-bold text-amber-600 py-2">المتبقي</td><td class="text-left font-mono font-bold text-amber-600">{{ "%.2f"|format(invoice.balance) }}</td></tr>
+        <tr><td colspan="4" class="text-left py-2">الضريبة ({{ invoice.tax_rate|money }}%)</td><td class="text-left font-mono">{{ invoice.tax_amount|money }}</td></tr>
+        <tr class="border-t-2 border-navy-900"><td colspan="4" class="text-left font-bold py-3">الإجمالي</td><td class="text-left font-mono font-bold text-lg">{{ invoice.total|money }} {{ invoice.currency|currency_ar }}</td></tr>
+        <tr><td colspan="4" class="text-left text-emerald-600 py-2">المدفوع</td><td class="text-left font-mono text-emerald-600">{{ invoice.paid_amount or 0|money }}</td></tr>
+        <tr><td colspan="4" class="text-left font-bold text-amber-600 py-2">المتبقي</td><td class="text-left font-mono font-bold text-amber-600">{{ invoice.balance|money }}</td></tr>
       </tbody>
     </table>
 
@@ -83,6 +138,224 @@
   </div>
 
   <div class="space-y-4">
+
+    {# MARSOUD-INSTALLMENT-PLAN-01 UI (Abdelhamid 2026-07-24) —
+       shows a "قسّم على دفعات" panel for invoices without a plan,
+       and the installment table (with per-row collect button) once
+       a plan exists. #}
+    {% if invoice.status.value not in ['CANCELLED', 'VOIDED', 'REFUNDED'] %}
+      {% if invoice.installments %}
+        <div class="card p-5">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="font-bold text-navy-900">📅 خطة الأقساط</h3>
+            {% if not (invoice.installments | selectattr('status', 'equalto', 'PAID') | list) %}
+              <form method="post" action="{{ url_for('invoices.drop_installments', invoice_id=invoice.id) }}"
+                    onsubmit="return confirm('حذف خطة الأقساط؟')">
+                <button class="text-xs text-red-600 hover:underline">حذف الخطة</button>
+              </form>
+            {% endif %}
+          </div>
+          {# MARSOUD-INVOICE-INSTALLMENTS-DISPLAY-01 (2026-09-08) — the
+             up-front slice the cashier collected the moment they
+             created the invoice. Renders only when the field is set
+             so backfilled invoices without a down-payment stay quiet. #}
+          {% if invoice.down_payment_amount and invoice.down_payment_amount > 0 %}
+          <div class="bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs rounded-lg p-2 mb-3">
+            💰 دفعة مقدّمة عند الإصدار:
+            <span class="font-mono font-bold">{{ invoice.down_payment_amount|money }}</span>
+            {{ invoice.currency|currency_ar }}
+          </div>
+          {% endif %}
+          <table class="w-full text-xs">
+            <thead class="text-slate-500 border-b">
+              <tr><th class="text-right py-1">#</th><th class="text-right">القيمة</th><th class="text-right">الاستحقاق</th><th class="text-right">الحالة</th><th></th></tr>
+            </thead>
+            <tbody>
+            {% for inst in invoice.installments %}
+              <tr class="border-b {% if inst.status == 'OVERDUE' %}bg-rose-50{% elif inst.status == 'PAID' %}bg-emerald-50{% endif %}">
+                <td class="py-1">{{ inst.sequence_no }}</td>
+                <td class="font-mono">{{ inst.amount|money }}</td>
+                <td>{{ inst.due_date.strftime('%Y-%m-%d') }}</td>
+                <td>
+                  {% if inst.status == 'PAID' %}
+                    <span class="badge badge-paid">مدفوع</span>
+                  {% elif inst.status == 'OVERDUE' %}
+                    <span class="badge badge-overdue">متأخر</span>
+                  {% else %}
+                    <span class="badge">معلّق</span>
+                  {% endif %}
+                </td>
+                <td class="text-left">
+                  {% if inst.status != 'PAID' and active_deposits_pm_list %}
+                    <form method="post" action="{{ url_for('invoices.pay_installment_route', installment_id=inst.id) }}"
+                          class="flex gap-1">
+                      <select name="payment_method_id" class="border rounded px-1 py-0.5 text-[10px]">
+                        {% for pm in active_deposits_pm_list %}
+                          <option value="{{ pm.id }}" {% if pm.is_default %}selected{% endif %}>{{ pm.name_ar or pm.name }}</option>
+                        {% endfor %}
+                      </select>
+                      <button class="text-brand-600 hover:underline text-[10px]">تحصيل</button>
+                    </form>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% elif invoice.balance > 0.01 %}
+        <div class="card p-5">
+          <h3 class="font-bold text-navy-900 mb-2">📅 قسّم على دفعات</h3>
+          <form method="post" action="{{ url_for('invoices.create_installments', invoice_id=invoice.id) }}"
+                class="space-y-2 text-sm">
+            <label class="block">
+              <span class="text-slate-500 text-xs">عدد الأقساط</span>
+              <input type="number" name="count" min="2" max="60" value="3" required
+                      class="w-full border rounded px-2 py-1 text-sm">
+            </label>
+            <label class="block">
+              <span class="text-slate-500 text-xs">تاريخ أول قسط</span>
+              <input type="date" name="start_date"
+                      value="{{ invoice.due_date.isoformat() if invoice.due_date else today_date().isoformat() }}"
+                      class="w-full border rounded px-2 py-1 text-sm">
+            </label>
+            <button class="btn-primary w-full text-sm">+ إنشاء خطة</button>
+          </form>
+          <p class="text-[10px] text-slate-500 mt-2">
+            توزيع تلقائي شهرياً بالتساوي؛ الفرق يذهب لآخر قسط لتفادي الكسور.
+          </p>
+        </div>
+      {% endif %}
+    {% endif %}
+
+    {# MARSOUD-CUSTOMER-DEPOSIT-01 UI (Abdelhamid 2026-07-24) —
+       apply an ACTIVE deposit against this invoice. Only shown when
+       the invoice still has a balance AND the customer has one. #}
+    {% if active_deposits and invoice.balance > 0.01
+          and invoice.status.value not in ['CANCELLED', 'VOIDED', 'REFUNDED'] %}
+    <div class="card p-5 border-l-4 border-emerald-500">
+      <h3 class="font-bold text-navy-900 mb-2">💵 خصم من العربون</h3>
+      <p class="text-xs text-slate-500 mb-3">
+        هذا العميل عنده {{ active_deposits|length }} عربون
+        بإجمالي
+        {{ active_deposits | map(attribute='amount') | map('float') | sum|money }}.
+      </p>
+      <form method="POST"
+            action="{{ url_for('invoices.apply_deposit', invoice_id=invoice.id) }}"
+            class="space-y-2">
+        <select name="deposit_id" required
+                class="w-full border rounded px-2 py-1 text-sm">
+          {% for d in active_deposits %}
+            <option value="{{ d.id }}">
+              {{ d.doc_number }} — {{ d.amount|money }}
+              ({{ d.date.strftime('%Y-%m-%d') }})
+            </option>
+          {% endfor %}
+        </select>
+        <button type="submit" class="btn-primary w-full text-sm">
+          خصم من العربون
+        </button>
+      </form>
+    </div>
+    {% endif %}
+
+    {# MARSOUD-RECURRING-INVOICE-01 (Abdelhamid 2026-07-24) — one-
+       click "make this a template" for subscriptions / maintenance
+       contracts. Non-DRAFT + customer required so we don't clone
+       a walk-in cash sale. #}
+    {% if invoice.customer_id and invoice.status.value != 'DRAFT' %}
+    <div class="card p-5">
+      <h3 class="font-bold text-navy-900 mb-2">🔁 اجعلها متكررة</h3>
+      <p class="text-xs text-slate-500 mb-3">
+        استخدم بنود هذه الفاتورة كقالب. سيتم إصدار فاتورة جديدة تلقائياً في كل موعد.
+      </p>
+      <form method="POST"
+            action="{{ url_for('recurring_invoices.create_from_invoice', invoice_id=invoice.id) }}"
+            class="space-y-2">
+        <select name="frequency" class="w-full border rounded px-2 py-1 text-sm">
+          <option value="MONTHLY">شهرياً</option>
+          <option value="WEEKLY">أسبوعياً</option>
+          <option value="YEARLY">سنوياً</option>
+          <option value="DAILY">يومياً</option>
+        </select>
+        <input type="date" name="next_run_date"
+                class="w-full border rounded px-2 py-1 text-sm"
+                title="أول موعد إصدار (اليوم إذا فارغ)">
+        <input type="date" name="end_date"
+                class="w-full border rounded px-2 py-1 text-sm"
+                title="تاريخ انتهاء اختياري">
+        <button type="submit" class="btn-primary w-full text-sm">
+          + إنشاء جدولة
+        </button>
+        <a href="{{ url_for('recurring_invoices.index') }}"
+           class="block text-center text-xs text-brand-600 hover:underline mt-1">
+          إدارة كل الجدولات ←
+        </a>
+      </form>
+    </div>
+    {% endif %}
+
+    {# MARSOUD-CURRENCY-TAX-DEFAULTS (Batch 8 Ticket 4c,
+       2026-07-30) — small tool to relabel an invoice's currency
+       when it was created wrong. Amounts are NOT converted;
+       this only updates the currency label + syncs the linked
+       journal entry so the ledger stays consistent. Hidden for
+       VOIDED invoices. #}
+    {# MARSOUD-INVOICE-CANCEL-EMAIL-01 (2026-10-18) — on a VOIDED
+       invoice, surface whether the cancel notification reached the
+       customer, and offer a one-click retry if it didn't (SMTP was
+       down, customer email was added after the fact, etc.).  The
+       retry endpoint is itself idempotent via `cancel_email_sent_at`
+       so a double-click can't fire a second email. #}
+    {% if invoice.status.value == 'VOIDED' %}
+    <div class="card p-4">
+      <div class="flex items-center justify-between gap-3 text-sm">
+        <span class="flex-1">
+          {% if invoice.cancel_email_sent_at %}
+            <span class="text-emerald-700">✅ تم إرسال إشعار الإلغاء
+              {{ invoice.cancel_email_sent_at.strftime('%Y-%m-%d %H:%M') }}</span>
+          {% elif invoice.customer and invoice.customer.email %}
+            <span class="text-amber-700">⚠ لم يُرسل إشعار الإلغاء بعد —
+              يمكنك إعادة المحاولة.</span>
+          {% else %}
+            <span class="text-slate-500">لا يوجد بريد إلكتروني مسجّل
+              للعميل — تعذّر إرسال إشعار الإلغاء.</span>
+          {% endif %}
+        </span>
+        {% if not invoice.cancel_email_sent_at
+              and invoice.customer and invoice.customer.email %}
+        <form method="POST"
+              action="{{ url_for('invoices.resend_cancel_email',
+                                  invoice_id=invoice.id) }}">
+          <button type="submit" class="btn-secondary text-xs">
+            إعادة إرسال الإشعار
+          </button>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+    {% endif %}
+
+    {% if invoice.status.value != 'VOIDED' %}
+    <div class="card p-5">
+      <h3 class="font-bold text-navy-900 mb-2">💱 تغيير عملة الفاتورة</h3>
+      <p class="text-xs text-slate-500 mb-3">
+        بيعدّل الوصف فقط — المبالغ ما بتتحوّلش. القيد المحاسبي بيتحدّث في نفس الوقت.
+      </p>
+      <form method="POST"
+            action="{{ url_for('invoices.change_currency', invoice_id=invoice.id) }}"
+            class="flex gap-2 items-center"
+            onsubmit="return confirm('تأكيد تغيير عملة الفاتورة {{ invoice.number }}؟');">
+        <select name="currency" class="select text-sm flex-1">
+          {% for cur in currency_codes %}
+          <option value="{{ cur }}" {% if invoice.currency == cur %}selected{% endif %}>{{ cur }} — {{ cur|currency_ar }}</option>
+          {% endfor %}
+        </select>
+        <button type="submit" class="btn-secondary text-sm">حفظ</button>
+      </form>
+    </div>
+    {% endif %}
+
     {% if invoice.status.value == 'DRAFT' %}
     <div class="card p-5">
       <h3 class="font-bold text-navy-900 mb-3">إرسال الفاتورة</h3>
@@ -103,9 +376,89 @@
     </div>
     {% endif %}
 
+    {# MARSOUD-OVERDUE-REMINDER — one-click reminder for overdue
+       invoices. Button only renders when today > due_date AND the
+       invoice still has a balance AND the customer has an email.
+       The route re-validates all three before actually sending. #}
+    {% set _today = today_date() %}
+    {% if invoice.due_date and _today > invoice.due_date
+          and invoice.balance > 0.01
+          and invoice.status.value in ['SENT', 'PARTIALLY_PAID', 'OVERDUE'] %}
+    {% set _days_late = (_today - invoice.due_date).days %}
+    <div class="card p-5 border-rose-200 bg-rose-50/30">
+      <h3 class="font-bold text-rose-700 mb-1">⏰ تذكير — فاتورة متأخرة</h3>
+      <p class="text-xs text-slate-600 mb-3">
+        متأخرة <b class="font-mono">{{ _days_late }}</b> يوم من تاريخ الاستحقاق
+        ({{ invoice.due_date.isoformat() }}).
+      </p>
+      {% set last_manual = invoice.reminders_sent
+              |selectattr('threshold_kind', 'equalto', 'overdue')
+              |list|last %}
+      {% if last_manual %}
+      <div class="text-xs text-slate-500 mb-2">
+        آخر تذكير:
+        <span class="font-mono">{{ last_manual.sent_at | company_dt('%Y-%m-%d %H:%M') }}</span>
+      </div>
+      {% endif %}
+      <form method="POST"
+            action="{{ url_for('invoices.send_overdue_reminder_route', invoice_id=invoice.id) }}"
+            data-once>
+        <button type="submit" class="btn-primary w-full text-sm"
+                {% if not invoice.customer or not invoice.customer.email %}disabled title="العميل ما عندوش إيميل"{% endif %}>
+          📮 إرسال تذكير للعميل
+        </button>
+      </form>
+      {% if not invoice.customer or not invoice.customer.email %}
+      <p class="text-xs text-rose-700 mt-2">
+        العميل ما عندوش إيميل مسجّل. عدّل بياناته أولاً.
+      </p>
+      {% endif %}
+    </div>
+    {% endif %}
+
     {% if invoice.balance > 0.01 and invoice.status.value in ['SENT', 'PARTIALLY_PAID', 'OVERDUE'] %}
     <div class="card p-5">
       <h3 class="font-bold text-navy-900 mb-3">تسجيل دفعة</h3>
+      {# MARSOUD-INVOICE-PAYMENT-CHANNELS-01 — internal reference for
+         the accountant on how the customer can pay. Each channel
+         renders only when the tenant has actually configured it in
+         settings; hidden entirely when everything is empty. #}
+      {% set _co = invoice.company %}
+      {# MARSOUD-INVOICE-PDF-POLISH-01 (2026-09-10) — same "None"-ghost
+         guard as the PDF template so a poisoned row doesn't leak a
+         "InstaPay: None" line onto the accountant's view. #}
+      {% macro _ok(x) %}{% if x and (x|string) != 'None' %}1{% endif %}{% endmacro %}
+      {% if _ok(_co.bank_name) or _ok(_co.iban) or _ok(_co.bank_account_number)
+             or _ok(_co.instapay_handle) or _ok(_co.ewallet_number) %}
+      <details class="mb-3 rounded-lg border border-slate-200 bg-slate-50/60">
+        <summary class="cursor-pointer px-3 py-2 text-xs font-semibold text-slate-700">
+          💳 قنوات الدفع اللي المفروض العميل يقدر يستخدمها
+        </summary>
+        <div class="px-3 py-2 text-xs space-y-1 border-t border-slate-200">
+          {% if _ok(_co.bank_name) or _ok(_co.iban) or _ok(_co.bank_account_number) %}
+          <div>
+            🏦 <strong>{{ _co.bank_name if _ok(_co.bank_name) else 'بنك' }}</strong>
+            {% if _ok(_co.bank_account_holder) %} — {{ _co.bank_account_holder }}{% endif %}
+            {% if _ok(_co.bank_account_number) %}<div class="ml-4 font-mono" dir="ltr">Acc: {{ _co.bank_account_number }}</div>{% endif %}
+            {% if _ok(_co.iban) %}<div class="ml-4 font-mono" dir="ltr">IBAN: {{ _co.iban }}</div>{% endif %}
+          </div>
+          {% endif %}
+          {% if _ok(_co.instapay_handle) %}
+          <div>
+            💠 <strong>InstaPay:</strong>
+            <span class="font-mono" dir="ltr">{{ _co.instapay_handle }}</span>
+          </div>
+          {% endif %}
+          {% if _ok(_co.ewallet_number) %}
+          <div>
+            📱 <strong>محفظة{% if _ok(_co.ewallet_provider) %}
+              ({{ _co.ewallet_provider }}){% endif %}:</strong>
+            <span class="font-mono" dir="ltr">{{ _co.ewallet_number }}</span>
+          </div>
+          {% endif %}
+        </div>
+      </details>
+      {% endif %}
       {% set active_methods = active_company.payment_methods|selectattr('is_active')|list %}
       {% if not active_methods %}
         <div class="bg-amber-50 border border-amber-200 text-amber-900 text-sm rounded-lg p-3 mb-3">
@@ -113,8 +466,38 @@
           <a href="{{ url_for('payment_methods.index') }}" class="underline font-bold">الإعدادات</a>
         </div>
       {% else %}
-      <form method="POST" action="{{ url_for('invoices.pay', invoice_id=invoice.id) }}" class="space-y-3">
-        <input type="number" name="amount" step="0.01" max="{{ invoice.balance }}" placeholder="المبلغ" required class="input text-sm">
+      {# MARSOUD-INVOICE-FX-01 — foreign-currency banner + rate input.
+         Renders only when invoice.currency != company.base_currency;
+         everything else stays byte-identical to today's form. #}
+      {% set _base_ccy = (active_company.base_currency or 'EGP')|upper %}
+      {% set _inv_ccy = (invoice.currency or '')|upper %}
+      {% set _is_foreign = _inv_ccy != _base_ccy %}
+      {% if _is_foreign %}
+      <div class="bg-amber-50 border border-amber-200 text-amber-900 text-sm rounded-lg p-3 mb-3">
+        💱 <strong>فاتورة بعملة أجنبية ({{ invoice.currency|currency_ar }}):</strong>
+        اكتب سعر الصرف اليوم — النظام هيرحّل القيد بالجنيه بالسعر ده.
+      </div>
+      {% endif %}
+      <form method="POST" action="{{ url_for('invoices.pay', invoice_id=invoice.id) }}" class="space-y-3" id="fx-pay-form">
+        <div>
+          <label class="block text-xs text-slate-500 mb-1">
+            المبلغ ({{ invoice.currency|currency_ar }})
+          </label>
+          <input type="number" name="amount" id="fx-amount" step="0.01" max="{{ invoice.balance }}" placeholder="المبلغ" required class="input text-sm">
+        </div>
+        {% if _is_foreign %}
+        <div>
+          <label class="block text-xs text-slate-500 mb-1">
+            سعر الصرف اليوم (1 {{ invoice.currency }} = ? {{ _base_ccy }})
+            <span class="text-red-600">*</span>
+          </label>
+          <input type="number" name="exchange_rate" id="fx-rate" step="0.0001" min="0.0001" required class="input text-sm font-mono" placeholder="مثلاً: 15.5000">
+          <div class="text-xs text-slate-600 mt-1">
+            المبلغ بالجنيه:
+            <span id="fx-preview" class="font-mono font-bold text-emerald-700">—</span>
+          </div>
+        </div>
+        {% endif %}
         <select name="payment_method_id" required class="select text-sm">
           {% for pm in active_methods %}
           <option value="{{ pm.id }}" {% if pm.is_default %}selected{% endif %}>{{ pm.name_ar or pm.name }}</option>
@@ -126,7 +509,62 @@
         </label>
         <button type="submit" class="btn-accent w-full">تسجيل الدفعة</button>
       </form>
+      {% if _is_foreign %}
+      <script>
+      (function(){
+        const a = document.getElementById('fx-amount');
+        const r = document.getElementById('fx-rate');
+        const p = document.getElementById('fx-preview');
+        function _sync(){
+          const av = parseFloat(a.value || 0);
+          const rv = parseFloat(r.value || 0);
+          if (av > 0 && rv > 0) {
+            p.textContent = (av * rv).toFixed(2) + ' {{ _base_ccy }}';
+          } else {
+            p.textContent = '—';
+          }
+        }
+        a.addEventListener('input', _sync);
+        r.addEventListener('input', _sync);
+      })();
+      </script>
       {% endif %}
+      {% endif %}
+    </div>
+    {% endif %}
+
+    {# MARSOUD-INVOICE-DELETE (Abdelhamid 2026-07-13) — delete/void
+       button. DRAFT hard-deletes (never posted anywhere), any other
+       status reverses via a FULL refund + marks the invoice VOIDED.
+       Restricted to `invoices.refund` permission because the action
+       touches the ledger. #}
+    {% if invoice.status.value not in ['REFUNDED', 'VOIDED']
+          and has_permission('invoices.refund') %}
+    <div class="card p-5 border-rose-200 bg-rose-50/40">
+      <h3 class="font-bold text-rose-700 mb-2">🗑 حذف الفاتورة</h3>
+      <p class="text-xs text-slate-600 mb-3">
+        {% if invoice.status.value == 'DRAFT' %}
+        فاتورة مسودّة لم تُقيَّد بعد — سيتم حذفها تمامًا من النظام.
+        {% else %}
+        سيتم عكس القيود المرتبطة تلقائيًا (المبيعات، الضريبة، الذمم،
+        النقدية إن دُفعت) وتعليم الفاتورة كملغاة مع الحفاظ على أثر التدقيق.
+        {% endif %}
+      </p>
+      <form method="POST"
+            action="{{ url_for('invoices.delete', invoice_id=invoice.id) }}"
+            onsubmit="return confirm('تأكيد حذف الفاتورة {{ invoice.number }}؟')"
+            data-once data-once-label="جاري الحذف...">
+        {# MARSOUD-INVOICE-CANCEL-EMAIL-01 — reason is now MANDATORY
+           so the audit trail is always populated AND the notification
+           email that fires on successful void has something meaningful
+           to show the customer. #}
+        <input type="text" name="reason" required
+               placeholder="سبب الإلغاء (مطلوب)"
+               class="input text-sm mb-2">
+        <button type="submit" class="btn-danger w-full">
+          🗑 حذف الفاتورة
+        </button>
+      </form>
     </div>
     {% endif %}
 
@@ -144,7 +582,7 @@
         <label class="flex items-center gap-2 text-sm text-slate-600">
           <input type="checkbox" name="email_customer" value="1" {% if invoice.customer.email %}checked{% else %}disabled{% endif %}>
           إرسال إيميل تأكيد للعميل
-          {% if not invoice.customer.email %}<span class="text-xs text-slate-400">(لا يوجد إيميل مسجل)</span>{% endif %}
+          {% if not invoice.customer.email %}<span class="text-xs text-slate-500">(لا يوجد إيميل مسجل)</span>{% endif %}
         </label>
         <button type="submit" class="btn-danger w-full" onclick="return confirm('تأكيد الاسترداد؟')">تسجيل</button>
       </form>
@@ -161,7 +599,7 @@
             {{ p.payment_date.isoformat() }}
             <span class="text-xs text-slate-500">· {% if p.payment_method %}{{ p.payment_method.name_ar or p.payment_method.name }}{% else %}{{ p.method }}{% endif %}</span>
           </span>
-          <span class="font-mono font-semibold text-emerald-600">{{ "%.2f"|format(p.amount) }}</span>
+          <span class="font-mono font-semibold text-emerald-600">{{ p.amount|money }}</span>
         </div>
       {% endfor %}
       </div>

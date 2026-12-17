@@ -1,0 +1,884 @@
+{# MARSOUD-UI-DESIGN-SYSTEM (2026-08-18) — TKT-06/07/08/09.
+
+   Central design-token layer. Included by both `base.html` (tenant
+   shell) and `admin/base.html` (super-admin shell). Every colour,
+   radius, shadow, spacing, and typography scale reads from here
+   so a designer can tune the whole app by editing one file.
+
+   Prefix `--ms-` = Marsoud. Existing `.card`, `.btn-primary`,
+   `.badge-*`, `.data-table`, `.input` etc. classes in base.html /
+   admin/base.html are additive on top of this file — those
+   remain the working classes, but now consume the variables so
+   palette drift is impossible.
+
+   Palette policy:
+   - Brand green is `--ms-brand`. All shades derive from it so
+     the dashboard (was #159b54), tenant btn-primary gradient
+     (was #047857 → #059669) and gradient-heading (was #065F46)
+     stop disagreeing.
+   - Ink is a 4-step neutral (900/700/500/300) — matches the
+     Cairo weight-with-slate-ink pattern already used across the
+     app.
+   - Surfaces use paper white (`--ms-surface`) on a soft grey bg
+     (`--ms-bg`).
+#}
+<style>
+  :root {
+    /* Brand — one canonical Marsoud green + its ramps.
+       MARSOUD-TKT-P1-TOKENS (2026-08-28) — Path A: values moved from
+       the speculative #159b54 ramp to the emerald the app has always
+       actually rendered (base.html .btn-primary is #047857→#059669,
+       mobile theme.dart is emerald600/500 at those same hexes). Zero
+       pixel change; the tokens layer now GOVERNS what the primitives
+       reference, so a future rebrand touches this file only. --brand-tint
+       is now #ECFDF5 to match .nav-link.active's background across
+       both shells. --brand-soft (#e7f6ed) stays — it's used by
+       .ms-callout.tone-brand, not by the shell primitives. */
+    --ms-brand:        #059669;
+    --ms-brand-dark:   #047857;
+    --ms-brand-mid:    #10b981;   /* emerald-500, used by tenant .section-body .nav-link.active border */
+    --ms-brand-tint:   #ECFDF5;
+    --ms-brand-soft:   #e7f6ed;
+
+    /* Semantic status colors */
+    --ms-success:      #16a34a;
+    --ms-success-soft: #dcfce7;
+    --ms-warning:      #d97706;
+    --ms-warning-soft: #fef3c7;
+    --ms-danger:       #dc2626;
+    --ms-danger-soft:  #fee2e2;
+    --ms-info:         #2563eb;
+    --ms-info-soft:    #dbeafe;
+
+    /* Ink — 4-step neutral for text hierarchy */
+    --ms-ink-1:        #0f172a;  /* strongest — headings, values */
+    --ms-ink-2:        #334155;  /* body text */
+    --ms-ink-3:        #64748b;  /* meta / muted body */
+    /* MARSOUD-TKT-P2-A11Y (2026-08-28) — was #94a3b8 which on white
+       computes to 2.85:1 contrast, failing WCAG AA even for large text.
+       Now #64748b (4.68:1, passes AA for small text). The token name
+       still semantically means "hint / placeholder", so a downstream
+       ticket can introduce a decorative-only var (e.g. --ms-ink-5) if
+       an accessibility-irrelevant muted tone is ever actually needed. */
+    --ms-ink-4:        #64748b;  /* placeholders / hints — WCAG AA compliant */
+
+    /* Surface & background */
+    --ms-surface:      #ffffff;
+    --ms-surface-soft: #f8fafc;
+    --ms-bg:           #f5f7f6;   /* neutral option for surfaces that want a soft grey ground */
+    /* MARSOUD-TKT-P1-TOKENS (2026-08-28) — the sky-blue gradient every
+       authenticated page currently sits on. Tokenised so a single tokens
+       edit swings the app ground for both shells; use --ms-bg (above)
+       instead if you want the neutral option. */
+    --ms-app-bg:       linear-gradient(180deg, #ffffff 0%, #f0f7ff 100%);
+
+    /* Line / borders */
+    --ms-line:         #e5e7eb;
+    --ms-line-strong:  #cbd5e1;
+
+    /* Radius scale */
+    --ms-radius-sm:    8px;
+    --ms-radius-md:    12px;
+    --ms-radius-lg:    16px;
+    --ms-radius-pill:  9999px;
+
+    /* Shadow scale */
+    --ms-shadow-sm:    0 1px 2px rgba(15,23,42,.05);
+    --ms-shadow-md:    0 4px 12px rgba(15,23,42,.06);
+    --ms-shadow-lg:    0 10px 30px rgba(15,23,42,.09);
+
+    /* Typography scale */
+    --ms-font-body:    'IBM Plex Sans Arabic', 'Cairo', 'Inter', system-ui, sans-serif;
+    --ms-font-mono:    ui-monospace, 'SF Mono', Menlo, monospace;
+    --ms-fs-xs:        11.5px;
+    --ms-fs-sm:        12.5px;
+    --ms-fs-base:      13.5px;
+    --ms-fs-lg:        15px;
+    --ms-fs-xl:        18px;
+    --ms-fs-h1:        22px;
+
+    /* Space scale — matches Tailwind's 4px unit */
+    --ms-gap-1:        4px;
+    --ms-gap-2:        8px;
+    --ms-gap-3:        12px;
+    --ms-gap-4:        16px;
+    --ms-gap-5:        20px;
+    --ms-gap-6:        24px;
+  }
+
+  /* ── Shared primitives ────────────────────────────────────
+     Introduced by this pass because the codebase had ZERO
+     consistent versions of these.
+  */
+
+  /* Empty state — replaces the 4+ ad-hoc patterns.
+     Structure: <div class="empty-state">
+                  <div class="empty-state-icon">🆕</div>
+                  <div class="empty-state-title">لا توجد بيانات</div>
+                  <div class="empty-state-sub">أضف أول بند لتبدأ.</div>
+                </div>
+  */
+  .empty-state {
+    text-align: center;
+    padding: 40px 24px;
+    color: var(--ms-ink-3);
+    background: var(--ms-surface-soft);
+    border-radius: var(--ms-radius-md);
+  }
+  .empty-state-icon {
+    font-size: 34px;
+    margin-bottom: 8px;
+    opacity: .75;
+  }
+  .empty-state-title {
+    font-size: var(--ms-fs-base);
+    font-weight: 600;
+    color: var(--ms-ink-2);
+    margin-bottom: 4px;
+  }
+  .empty-state-sub {
+    font-size: var(--ms-fs-sm);
+    color: var(--ms-ink-4);
+  }
+
+  /* Loading spinner — the codebase had NONE. Now htmx requests
+     that pair an element with `hx-indicator` get one for free. */
+  .ms-spinner,
+  .htmx-indicator {
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    border: 2px solid var(--ms-line-strong);
+    border-top-color: var(--ms-brand);
+    border-radius: 50%;
+    animation: ms-spin 0.7s linear infinite;
+    vertical-align: middle;
+  }
+  .htmx-indicator {
+    opacity: 0;
+    transition: opacity .2s;
+  }
+  .htmx-request .htmx-indicator,
+  .htmx-request.htmx-indicator {
+    opacity: 1;
+  }
+  @keyframes ms-spin {
+    to { transform: rotate(360deg); }
+  }
+
+  /* KPI stat tile — used to be copy-pasted verbatim on every
+     list page (`.card p-4` + `.text-xs text-slate-500` +
+     `.text-2xl font-bold`). One class, one tone modifier. */
+  .stat-tile {
+    background: var(--ms-surface);
+    border: 1px solid var(--ms-line);
+    border-radius: var(--ms-radius-lg);
+    padding: 16px 18px;
+    box-shadow: var(--ms-shadow-sm);
+  }
+  .stat-tile-label {
+    font-size: var(--ms-fs-sm);
+    color: var(--ms-ink-3);
+    font-weight: 500;
+    margin-bottom: 4px;
+  }
+  .stat-tile-value {
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--ms-ink-1);
+    line-height: 1.15;
+    letter-spacing: -0.4px;
+  }
+  .stat-tile-hint {
+    font-size: var(--ms-fs-xs);
+    color: var(--ms-ink-3);
+    margin-top: 4px;
+  }
+  .stat-tile.tone-success { background: var(--ms-success-soft); }
+  .stat-tile.tone-success .stat-tile-value { color: var(--ms-success); }
+  .stat-tile.tone-warning { background: var(--ms-warning-soft); }
+  .stat-tile.tone-warning .stat-tile-value { color: var(--ms-warning); }
+  .stat-tile.tone-danger  { background: var(--ms-danger-soft); }
+  .stat-tile.tone-danger  .stat-tile-value { color: var(--ms-danger); }
+  .stat-tile.tone-brand   { background: var(--ms-brand-soft); }
+  .stat-tile.tone-brand   .stat-tile-value { color: var(--ms-brand-dark); }
+
+  /* Page header wrapper — every page rolled its own inline
+     title-plus-actions strip. One consistent spacing rule now. */
+  .page-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--ms-gap-3);
+    margin-bottom: var(--ms-gap-5);
+    flex-wrap: wrap;
+  }
+  .page-header .page-title {
+    font-size: var(--ms-fs-xl);
+    font-weight: 700;
+    color: var(--ms-ink-1);
+    margin: 0;
+  }
+  /* MARSOUD-TKT-P0-05-MACROS (2026-08-28) — companion to the `subtitle`
+     slot added to the page_header macro. Small muted line under the
+     title, matches the pattern list pages (tasks, projects, leads, hr,
+     crm/*) render inline today. */
+  .page-header .page-subtitle {
+    font-size: var(--ms-fs-sm);
+    color: var(--ms-ink-3);
+    margin: 4px 0 0;
+    line-height: 1.5;
+  }
+  .page-header .page-actions {
+    display: flex;
+    gap: var(--ms-gap-2);
+    align-items: center;
+    flex-wrap: wrap;
+  }
+
+  /* ══════════════════════════════════════════════════════════
+     SETTINGS KIT — MARSOUD-UI-SETTINGS-KIT (2026-08-24)
+
+     Shared primitives for every single-form settings / form page
+     (admin + tenant). Introduced when `subscription_settings.html`
+     was redesigned and then applied to the 7 other admin form
+     pages, so that redesign lives in ONE place instead of being
+     copy-pasted into 8 scoped <style> blocks.
+
+     Every class here is NEW — nothing above or in base.html /
+     admin/base.html is redefined, so no existing page can change
+     appearance by this block being added.
+
+     Page skeleton:
+       <div class="ms-settings">
+         <p class="ms-lead">…</p>
+         <div class="ms-callout tone-warn">…</div>
+         <form method="POST">
+           <div class="ms-panel">
+             <div class="ms-panel-head"><h2>…</h2><p>…</p></div>
+             <div class="ms-row">
+               <div class="ms-row-info">
+                 <span class="ms-ico tone-info">svg</span>
+                 <div>
+                   <label class="ms-row-title" for="x">…</label>
+                   <p class="ms-row-desc">…</p>
+                 </div>
+               </div>
+               <div class="ms-row-control">…</div>
+             </div>
+           </div>
+           <div class="ms-savebar">…</div>
+         </form>
+       </div>
+     ────────────────────────────────────────────────────────── */
+
+  .ms-settings {
+    /* Both shells use a w-64 (256px) fixed sidebar; a page that
+       hides it can override this one variable. */
+    --ms-shell-inset: 256px;
+    max-width: 1000px;
+    font-size: var(--ms-fs-base);
+    color: var(--ms-ink-2);
+    padding-bottom: 88px;
+  }
+  .ms-settings.is-wide { max-width: 1180px; }
+
+  .ms-lead {
+    font-size: var(--ms-fs-lg);
+    color: var(--ms-ink-2);
+    line-height: 1.75;
+    max-width: 68ch;
+    margin: 0 0 var(--ms-gap-5);
+  }
+  .ms-lead strong { color: var(--ms-ink-1); font-weight: 700; }
+  .ms-lead a { color: var(--ms-brand-dark); font-weight: 600; text-decoration: underline; }
+
+  /* ── Panel (section card) ─────────────────────────────── */
+  .ms-panel {
+    background: var(--ms-surface);
+    border: 1px solid var(--ms-line);
+    border-radius: var(--ms-radius-lg);
+    box-shadow: var(--ms-shadow-sm);
+    margin-bottom: var(--ms-gap-4);
+    overflow: hidden;
+  }
+  .ms-panel-head {
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--ms-line);
+    background: var(--ms-surface-soft);
+  }
+  .ms-panel-head h2,
+  .ms-panel-head h3 {
+    font-size: var(--ms-fs-base);
+    font-weight: 700;
+    color: var(--ms-ink-1);
+    margin: 0;
+  }
+  .ms-panel-head p {
+    font-size: var(--ms-fs-sm);
+    color: var(--ms-ink-3);
+    margin: 3px 0 0;
+  }
+  .ms-panel-body { padding: 20px; }
+  .ms-panel-body > * + * { margin-top: var(--ms-gap-4); }
+
+  /* ── Setting row ──────────────────────────────────────── */
+  .ms-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 270px;
+    gap: var(--ms-gap-5);
+    align-items: start;
+    padding: 20px;
+    border-bottom: 1px solid var(--ms-line);
+  }
+  .ms-row:last-child { border-bottom: 0; }
+  /* Full-width variant for controls that need the whole row
+     (textareas, wide tables, choice grids). */
+  .ms-row.is-stacked { grid-template-columns: 1fr; gap: var(--ms-gap-3); }
+  .ms-row.is-stacked .ms-row-control { align-items: stretch; }
+
+  .ms-row-info { display: flex; gap: 12px; min-width: 0; }
+  /* The text column must claim the leftover width. Without this it
+     is `flex: 0 1 auto` and collapses to its widest word — which
+     squashes any control rendered inside the info column (e.g. the
+     per-module reason field on the feature-flags page, where the
+     title is a single short token). */
+  .ms-row-info > :not(.ms-ico) { flex: 1 1 auto; min-width: 0; }
+
+  .ms-ico {
+    flex: none;
+    width: 34px; height: 34px;
+    border-radius: var(--ms-radius-sm);
+    display: flex; align-items: center; justify-content: center;
+    background: var(--ms-brand-soft);
+    color: var(--ms-brand-dark);
+  }
+  .ms-ico svg { width: 17px; height: 17px; }
+  .ms-ico.tone-info   { background: var(--ms-info-soft);    color: #1e40af; }
+  .ms-ico.tone-warn   { background: var(--ms-warning-soft); color: #92400e; }
+  .ms-ico.tone-danger { background: var(--ms-danger-soft);  color: #991b1b; }
+  .ms-ico.tone-muted  { background: var(--ms-surface-soft); color: var(--ms-ink-3); }
+
+  .ms-row-title {
+    display: block;
+    font-size: var(--ms-fs-base);
+    font-weight: 600;
+    color: var(--ms-ink-1);
+    margin: 0 0 4px;
+    line-height: 1.4;
+  }
+  label.ms-row-title { cursor: pointer; }
+  .ms-row-desc {
+    font-size: var(--ms-fs-sm);
+    color: var(--ms-ink-3);
+    line-height: 1.7;
+    margin: 0;
+  }
+  .ms-row-desc code,
+  .ms-lead code,
+  .ms-callout code {
+    font-family: var(--ms-font-mono);
+    font-size: var(--ms-fs-xs);
+    background: var(--ms-surface-soft);
+    border: 1px solid var(--ms-line);
+    border-radius: 5px;
+    padding: 1px 5px;
+    color: var(--ms-ink-2);
+    direction: ltr;
+    display: inline-block;
+  }
+  .ms-row-control {
+    display: flex; flex-direction: column;
+    align-items: flex-end;
+    gap: 7px;
+    padding-top: 2px;
+    min-width: 0;
+  }
+  .ms-field { display: flex; align-items: center; gap: 8px; }
+  .ms-unit {
+    font-size: var(--ms-fs-sm);
+    color: var(--ms-ink-3);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .ms-req { color: var(--ms-danger); font-weight: 700; }
+  .ms-hint { font-size: var(--ms-fs-xs); color: var(--ms-ink-3); font-weight: 400; }
+
+  /* ── Inputs ───────────────────────────────────────────── */
+  .ms-input, .ms-num, .ms-textarea, .ms-select {
+    font-family: inherit;
+    font-size: var(--ms-fs-base);
+    font-weight: 500;
+    color: var(--ms-ink-1);
+    background: var(--ms-surface);
+    border: 1px solid var(--ms-line-strong);
+    border-radius: var(--ms-radius-sm);
+    padding: 9px 12px;
+    transition: border-color .15s, box-shadow .15s;
+    width: 100%;
+    max-width: 100%;
+  }
+  .ms-num {
+    font-family: var(--ms-font-mono);
+    font-size: var(--ms-fs-lg);
+    font-weight: 600;
+    width: 104px;
+    text-align: center;
+    direction: ltr;
+  }
+  .ms-input.is-mono, .ms-textarea.is-mono {
+    font-family: var(--ms-font-mono);
+    direction: ltr;
+    text-align: left;
+    letter-spacing: .3px;
+  }
+  .ms-textarea { min-height: 90px; resize: vertical; line-height: 1.7; }
+  .ms-select { cursor: pointer; }
+  .ms-input:focus, .ms-num:focus, .ms-textarea:focus, .ms-select:focus {
+    outline: none;
+    border-color: var(--ms-brand);
+    box-shadow: 0 0 0 3px rgba(21, 155, 84, .16);
+  }
+  .ms-input::placeholder, .ms-textarea::placeholder {
+    color: var(--ms-ink-4);
+  }
+
+  /* ── Choice pills (radio / checkbox) ──────────────────── */
+  .ms-choice-group { display: flex; flex-wrap: wrap; gap: 8px; }
+  .ms-choice {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 8px 14px;
+    border: 1px solid var(--ms-line-strong);
+    border-radius: var(--ms-radius-pill);
+    background: var(--ms-surface);
+    font-size: var(--ms-fs-sm);
+    color: var(--ms-ink-2);
+    cursor: pointer;
+    transition: border-color .15s, background .15s, color .15s;
+    white-space: nowrap;
+  }
+  .ms-choice input { accent-color: var(--ms-brand); cursor: pointer; margin: 0; }
+  .ms-choice:hover { border-color: var(--ms-brand); }
+  .ms-choice:has(input:checked) {
+    border-color: var(--ms-brand);
+    background: var(--ms-brand-tint);
+    color: var(--ms-brand-dark);
+    font-weight: 600;
+  }
+  .ms-choice:has(input:focus-visible) {
+    box-shadow: 0 0 0 3px rgba(21, 155, 84, .3);
+  }
+
+  /* ── Toggle ───────────────────────────────────────────── */
+  .ms-toggle { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; }
+  .ms-toggle input { position: absolute; opacity: 0; width: 0; height: 0; }
+  .ms-track {
+    width: 46px; height: 26px;
+    border-radius: var(--ms-radius-pill);
+    background: var(--ms-line-strong);
+    position: relative;
+    transition: background .2s;
+    flex: none;
+  }
+  .ms-track::after {
+    content: "";
+    position: absolute; top: 3px; right: 3px;
+    width: 20px; height: 20px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: var(--ms-shadow-sm);
+    transition: transform .2s;
+  }
+  .ms-toggle input:checked + .ms-track { background: var(--ms-brand); }
+  .ms-toggle input:checked + .ms-track::after { transform: translateX(-20px); }
+  .ms-toggle input:focus-visible + .ms-track {
+    box-shadow: 0 0 0 3px rgba(21, 155, 84, .35);
+  }
+  .ms-toggle-label {
+    font-size: var(--ms-fs-sm);
+    font-weight: 600;
+    color: var(--ms-ink-2);
+    min-width: 42px;
+  }
+  /* Danger toggle — for kill-switches, where ON is the alarming state. */
+  .ms-toggle.is-danger input:checked + .ms-track { background: var(--ms-danger); }
+
+  /* ── Reset-to-default chip ────────────────────────────── */
+  .ms-default {
+    font-size: var(--ms-fs-xs);
+    font-family: inherit;
+    color: var(--ms-ink-3);
+    background: var(--ms-surface-soft);
+    border: 1px solid var(--ms-line);
+    border-radius: var(--ms-radius-pill);
+    padding: 3px 10px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: color .15s, border-color .15s, background .15s;
+  }
+  .ms-default:hover {
+    color: var(--ms-brand-dark);
+    border-color: var(--ms-brand);
+    background: var(--ms-brand-tint);
+  }
+  .ms-default:focus-visible { outline: 2px solid var(--ms-brand); outline-offset: 2px; }
+  .ms-default[data-at-default="1"] { opacity: .55; cursor: default; }
+  .ms-default[data-at-default="1"]:hover {
+    color: var(--ms-ink-3);
+    border-color: var(--ms-line);
+    background: var(--ms-surface-soft);
+  }
+
+  /* ── Chips ────────────────────────────────────────────── */
+  .ms-chips { display: flex; flex-wrap: wrap; gap: 5px; justify-content: flex-end; }
+  .ms-chip {
+    font-size: var(--ms-fs-xs);
+    font-weight: 600;
+    background: var(--ms-info-soft);
+    color: #1e40af;
+    border-radius: var(--ms-radius-pill);
+    padding: 2px 9px;
+    white-space: nowrap;
+  }
+  .ms-chip.tone-warn   { background: var(--ms-warning-soft); color: #92400e; }
+  .ms-chip.tone-danger { background: var(--ms-danger-soft);  color: #991b1b; }
+  .ms-chip.tone-brand  { background: var(--ms-brand-soft);   color: var(--ms-brand-dark); }
+  .ms-chip.tone-muted  { background: var(--ms-surface-soft); color: var(--ms-ink-3); }
+
+  /* ── Callout ──────────────────────────────────────────── */
+  .ms-callout {
+    border: 1px solid var(--ms-line);
+    background: var(--ms-surface-soft);
+    border-radius: var(--ms-radius-md);
+    padding: 14px 16px;
+    display: flex;
+    gap: 11px;
+    align-items: flex-start;
+    font-size: var(--ms-fs-sm);
+    line-height: 1.75;
+    color: var(--ms-ink-2);
+    margin-bottom: var(--ms-gap-4);
+  }
+  .ms-callout svg { width: 17px; height: 17px; flex: none; margin-top: 2px; }
+  .ms-callout-title { font-weight: 700; display: block; margin-bottom: 3px; }
+  .ms-callout p { margin: 0 0 6px; }
+  .ms-callout p:last-child { margin-bottom: 0; }
+  .ms-callout a { font-weight: 600; text-decoration: underline; color: inherit; }
+  .ms-callout.tone-warn {
+    background: var(--ms-warning-soft);
+    border-color: #fcd34d;
+    color: #78350f;
+  }
+  .ms-callout.tone-info {
+    background: var(--ms-info-soft);
+    border-color: #93c5fd;
+    color: #1e3a8a;
+  }
+  .ms-callout.tone-danger {
+    background: var(--ms-danger-soft);
+    border-color: #fca5a5;
+    color: #7f1d1d;
+  }
+  .ms-callout.tone-brand {
+    background: var(--ms-brand-soft);
+    border-color: #86d5a8;
+    color: var(--ms-brand-dark);
+  }
+
+  /* ── Notes list ───────────────────────────────────────── */
+  .ms-notes {
+    background: var(--ms-surface-soft);
+    border: 1px solid var(--ms-line);
+    border-radius: var(--ms-radius-lg);
+    padding: 16px 20px;
+  }
+  .ms-notes h3 {
+    font-size: var(--ms-fs-sm);
+    font-weight: 700;
+    color: var(--ms-ink-1);
+    margin: 0 0 10px;
+    display: flex; align-items: center; gap: 7px;
+  }
+  .ms-notes ul { margin: 0; padding: 0; list-style: none; }
+  .ms-notes li {
+    font-size: var(--ms-fs-sm);
+    color: var(--ms-ink-3);
+    line-height: 1.75;
+    padding-right: 18px;
+    position: relative;
+    margin-bottom: 6px;
+  }
+  .ms-notes li:last-child { margin-bottom: 0; }
+  .ms-notes li::before {
+    content: "";
+    position: absolute; right: 0; top: 9px;
+    width: 5px; height: 5px;
+    border-radius: 50%;
+    background: var(--ms-line-strong);
+  }
+  .ms-notes a {
+    color: var(--ms-brand-dark);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  /* ── Layout helpers ───────────────────────────────────── */
+  .ms-grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--ms-gap-4);
+  }
+  .ms-actions {
+    display: flex; align-items: center; gap: var(--ms-gap-2);
+    flex-wrap: wrap;
+  }
+
+  /* ── Sticky save bar ──────────────────────────────────── */
+  .ms-savebar {
+    position: fixed;
+    bottom: 0; left: 0;
+    right: var(--ms-shell-inset, 256px);
+    background: rgba(255, 255, 255, .93);
+    backdrop-filter: blur(8px);
+    border-top: 1px solid var(--ms-line);
+    padding: 12px 32px;
+    display: flex; align-items: center; justify-content: flex-end;
+    gap: var(--ms-gap-4);
+    z-index: 20;
+  }
+  .ms-savebar .ms-savebar-start { margin-left: auto; }
+  .ms-dirty {
+    font-size: var(--ms-fs-sm);
+    color: var(--ms-warning);
+    font-weight: 600;
+    display: none;
+    align-items: center;
+    gap: 6px;
+  }
+  .is-dirty .ms-dirty { display: flex; }
+  .ms-dirty::before {
+    content: "";
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--ms-warning);
+  }
+
+  @media (max-width: 900px) {
+    .ms-row { grid-template-columns: 1fr; gap: var(--ms-gap-3); }
+    .ms-row-control { align-items: flex-start; }
+    .ms-chips { justify-content: flex-start; }
+    .ms-grid-2 { grid-template-columns: 1fr; }
+    .ms-savebar { right: 0; padding: 12px 16px; }
+    .ms-num { width: 100%; max-width: 140px; }
+  }
+
+
+  /* ══════════════════════════════════════════════════════════
+     STACKED TABLES — MARSOUD-MOBILE-STACKED-TABLES (2026-08-25)
+
+     Below 768px a data-table row becomes a card instead of a row you
+     drag sideways through.
+
+     Why: the shell, forms and grids already fit a 390px screen; the
+     only thing overflowing was `table.data-table`. 112 templates render
+     one, median 6 columns and worst 12, so reading an invoice meant
+     swiping 1.5-2.3 screen-widths horizontally. Reported as
+     "الفواتير والمالية very very bad on mobile".
+
+     The labels come from JS in base.html (wrapTables -> stampLabels),
+     which copies each column's <th> text onto its cells as data-label.
+     CSS only styles what that pass marked — hence every selector is
+     keyed on [data-stacked], so a table the JS never reached keeps the
+     old horizontal-scroll behaviour instead of half-transforming.
+
+     Opt out per table with `class="no-stack"` — for a numeric matrix
+     where column alignment IS the information (a trial balance), a card
+     reads worse than a scroll. Nothing uses it yet.
+     ────────────────────────────────────────────────────────── */
+  @media (max-width: 767px) {
+
+    /* ── 1. Undo the horizontal-scroll machinery, for stacked tables
+       only. base.html sets width:max-content + nowrap + sticky columns
+       to make swiping work; all of it fights a card layout. Tables that
+       opted out keep every bit of it. ────────────────────────────── */
+    .table-scroll:has(table[data-stacked]) {
+      overflow: visible;
+      max-width: none;
+    }
+    /* The swipe affordances are meaningless once nothing scrolls. */
+    .table-scroll:has(table[data-stacked])::before,
+    .table-scroll:has(table[data-stacked])::after {
+      content: none;
+    }
+
+    table.data-table[data-stacked],
+    .table-scroll table.data-table[data-stacked] {
+      display: block;
+      width: 100%;
+      min-width: 0;
+      white-space: normal;
+      border-collapse: separate;
+      border-spacing: 0;
+    }
+    table.data-table[data-stacked] thead {
+      /* Column names live in the cells now. Keep it in the accessibility
+         tree — screen readers still announce the header association. */
+      position: absolute;
+      width: 1px; height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+    }
+    table.data-table[data-stacked] tbody { display: block; }
+
+    table.data-table[data-stacked] tbody tr,
+    .table-scroll table.data-table[data-stacked] tbody tr {
+      display: block;
+      background: var(--ms-surface);
+      border: 1px solid var(--ms-line);
+      border-radius: var(--ms-radius-md);
+      box-shadow: var(--ms-shadow-sm);
+      padding: 12px 14px;
+      margin-bottom: 10px;
+    }
+    table.data-table[data-stacked] tbody tr:last-child { margin-bottom: 0; }
+    /* The desktop row-hover tint would paint the whole card grey. */
+    table.data-table[data-stacked] tbody tr:hover { background: var(--ms-surface); }
+
+    /* ── 2. Cells become label / value lines ───────────────────── */
+    table.data-table[data-stacked] tbody td,
+    .table-scroll table.data-table[data-stacked] tbody td {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: var(--ms-gap-3);
+      width: auto;
+      padding: 5px 0;
+      border: 0;
+      font-size: var(--ms-fs-sm);
+      text-align: start;
+      /* base.html forces physical alignment inside .data-table for the
+         RTL column-alignment fix. In a card there are no columns to
+         align, so let the flex row place things. */
+      position: static;
+    }
+    table.data-table[data-stacked] tbody td::before {
+      content: attr(data-label);
+      flex: 0 0 auto;
+      max-width: 45%;
+      color: var(--ms-ink-3);
+      font-size: var(--ms-fs-xs);
+      font-weight: 500;
+      /* The label must NOT inherit the cell's font. Numeric cells carry
+         .font-mono, and Arabic in a monospace face renders with broken
+         spacing — «الرصيد» came out visibly stretched. Same reason it
+         resets weight and letter-spacing: a label is chrome, it should
+         not pick up the value's typography. */
+      font-family: var(--ms-font-body);
+      font-variant-numeric: normal;
+      letter-spacing: 0;
+      text-align: start;
+      direction: rtl;
+    }
+    /* A cell with no data-label (first cell, actions, colspan) must not
+       reserve the label gutter. */
+    table.data-table[data-stacked] tbody td:not([data-label])::before {
+      content: none;
+    }
+
+    /* ── 3. First cell is the card title ───────────────────────── */
+    table.data-table[data-stacked] tbody td:first-child {
+      display: block;
+      font-size: var(--ms-fs-lg);
+      font-weight: 600;
+      color: var(--ms-ink-1);
+      padding: 0 0 8px;
+      margin-bottom: 6px;
+      border-bottom: 1px solid var(--ms-line-soft, var(--ms-line));
+    }
+    table.data-table[data-stacked] tbody td:first-child::before { content: none; }
+
+    /* ── 4. Special cells ──────────────────────────────────────── */
+    /* Buttons: a footer strip, not a labelled field. */
+    table.data-table[data-stacked] tbody td.ms-cell-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-start;
+      gap: var(--ms-gap-2);
+      padding-top: 10px;
+      margin-top: 6px;
+      border-top: 1px solid var(--ms-line-soft, var(--ms-line));
+    }
+    table.data-table[data-stacked] tbody td.ms-cell-actions::before { content: none; }
+    /* Tap targets — a 24px link in a table is fine with a mouse, not a
+       thumb. */
+    table.data-table[data-stacked] tbody td.ms-cell-actions a,
+    table.data-table[data-stacked] tbody td.ms-cell-actions button {
+      min-height: 36px;
+      display: inline-flex;
+      align-items: center;
+    }
+
+    /* Empty-state / summary rows span the card with no label. */
+    table.data-table[data-stacked] tbody td.ms-cell-full {
+      display: block;
+      text-align: center;
+      padding: 6px 0;
+      color: var(--ms-ink-3);
+    }
+    table.data-table[data-stacked] tbody td.ms-cell-full::before { content: none; }
+    /* A colspan row is the whole card — drop the title styling it would
+       otherwise inherit from :first-child. */
+    table.data-table[data-stacked] tbody td.ms-cell-full:first-child {
+      font-size: var(--ms-fs-sm);
+      font-weight: 400;
+      border-bottom: 0;
+      margin-bottom: 0;
+    }
+
+    /* Nothing to show: don't leave a blank line in the card. */
+    table.data-table[data-stacked] tbody td.ms-cell-empty { display: none; }
+
+    /* ── 5. Numbers stay legible ───────────────────────────────── */
+    /* base.html flips numeric cells to direction:ltr so the sign sits
+       right of the digits. That still applies; just stop it forcing a
+       physical text-align now that the value is a flex item. */
+    table.data-table[data-stacked] tbody td.font-mono {
+      font-variant-numeric: tabular-nums;
+    }
+    table.data-table[data-stacked] tbody td.text-end,
+    table.data-table[data-stacked] tbody td.text-start,
+    table.data-table[data-stacked] tbody td.text-center,
+    table.data-table[data-stacked] tbody td.text-left,
+    table.data-table[data-stacked] tbody td.text-right {
+      text-align: start !important;
+    }
+  }
+
+  /* ══════════════════════════════════════════════════════════
+     MARSOUD-TKT-P2-A11Y (2026-08-28) — respect the user's OS-level
+     "reduce motion" setting. Global reset: cut every animation and
+     transition to near-zero, disable smooth-scroll. The standard MDN
+     idiom, placed here so both shells (tenant + admin) inherit
+     without either having to edit their own <style> block. Also
+     covers the .ms-spinner, .flash-enter slide-in, sidebar section
+     collapse transitions, .btn-*:hover translate, and every future
+     motion added to either shell.
+
+     `animation-duration: 0.01ms` (not 0) so browsers still fire the
+     animationend event that some JS handlers listen for, but the
+     animation is over faster than the human eye registers.
+     `animation-iteration-count: 1` so infinite animations (spinner)
+     end after one imperceptible tick instead of the CPU spinning
+     forever on an invisible frame. ────────────────────────────── */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+
+</style>

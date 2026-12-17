@@ -1,75 +1,874 @@
 {% extends "base.html" %}
+{% import '_macros.html' as ui %}
 {% block page_title %}المهام (Kanban){% endblock %}
 {% block content %}
-<div class="flex items-center justify-between mb-4">
-  <div>
-    <h2 class="font-bold text-navy-900">لوحة المهام</h2>
-    <p class="text-xs text-slate-500">سحب وإفلات بصري؟ غير مفعّل بعد — استخدم أزرار الحالة على كل مهمة.</p>
+{# MARSOUD-TKT-P0-05-MACROS (2026-08-28) — page_header with subtitle.
+   MARSOUD-TASK-ARCHIVE-MINE + MARSOUD-TASK-CONTEXT gates preserved. #}
+{% set _actions %}
+    <a href="{{ url_for('tasks.stats') }}" class="btn-secondary text-sm">📊 إحصائيات الفريق</a>
+    {% if has_permission('tasks.archive') %}
+    <a href="{{ url_for('tasks.archive_list') }}" class="btn-secondary text-sm">🗂 الأرشيف</a>
+    {% endif %}
+    {% if has_permission('tasks.view') %}
+    <a href="{{ url_for('tasks.archive_mine') }}" class="btn-secondary text-sm">🗂 أرشيفي</a>
+    {% endif %}
+    {% if has_permission('tasks.manage') %}
+    <a href="{{ url_for('tasks.new', return_to=request.full_path) }}"
+       class="btn-primary text-sm">+ مهمة جديدة</a>
+    {% endif %}
+{% endset %}
+{{ ui.page_header("لوحة المهام", subtitle="اسحب المهمة لعمود تاني لتغيير حالتها (على الموبايل: اضغط مطولًا ثم اسحب)، أو استخدم زرار الحالة على المهمة.", actions=_actions) }}
+
+{# MARSOUD-TASK-SCOPE-01 — 4 tabs over the Kanban board for owner/manager
+   (anyone with tasks.view_all). Regular employees get no tabs and always
+   see "my tasks ∪ tasks I created". #}
+{% if can_see_all %}
+{% set tabs = [
+  ('mine',      '🧑 مهامي'),
+  ('employees', '👥 الموظفون'),
+  ('created',   '✍️ أنشأتها'),
+  ('all',       '📋 الكل'),
+] %}
+<div class="flex flex-wrap gap-2 mb-3" id="task-scope-tabs" data-scope="{{ scope }}">
+  {% for code, label in tabs %}
+  <a href="{{ url_for('tasks.index', scope=code) }}"
+     class="px-4 py-2 rounded-lg text-sm font-semibold border transition
+            {% if scope == code %}bg-emerald-50 border-emerald-300 text-emerald-800
+            {% else %}bg-white border-slate-200 text-slate-600 hover:border-emerald-200 hover:text-emerald-700{% endif %}"
+     data-scope-code="{{ code }}">
+    {{ label }}
+  </a>
+  {% endfor %}
+</div>
+<script>
+  // Remember the last-used scope so reopening /tasks/ lands on it.
+  (function(){
+    var current = document.getElementById('task-scope-tabs');
+    if (!current) return;
+    var s = current.getAttribute('data-scope');
+    if (s) {
+      try { localStorage.setItem('marsoud:tasks:scope', s); } catch(_) {}
+    }
+    // Auto-redirect on first load if the URL has no scope but localStorage does.
+    var url = new URL(window.location.href);
+    if (!url.searchParams.has('scope')) {
+      try {
+        var saved = localStorage.getItem('marsoud:tasks:scope');
+        if (saved && saved !== 'mine') {
+          url.searchParams.set('scope', saved);
+          window.location.replace(url.toString());
+        }
+      } catch(_) {}
+    }
+  })();
+</script>
+{% endif %}
+
+{# Drill-down banner + monthly performance chart for the selected employee. #}
+{% if drill_user %}
+<div class="flex items-center justify-between mb-3 bg-emerald-50 border border-emerald-200 rounded-lg px-4 py-2">
+  <div class="text-sm text-emerald-900">
+    📂 عرض مهام الموظف: <strong>{{ drill_user.full_name }}</strong>
+    {% if drill_archived_count %}
+      <span class="text-xs text-amber-700 me-3">
+        + {{ drill_archived_count }} مهمة مؤرشفة
+        (<a href="{{ url_for('tasks.archive_list') }}" class="underline">عرض الأرشيف</a>)
+      </span>
+    {% endif %}
   </div>
-  {% if has_permission('tasks.manage') %}
-  <a href="{{ url_for('tasks.new') }}" class="btn-primary text-sm">+ مهمة جديدة</a>
+  <a href="{{ url_for('tasks.index', scope='employees') }}"
+     class="text-xs text-emerald-700 hover:underline">← رجوع لقائمة الموظفين</a>
+</div>
+
+{% if drill_monthly and drill_monthly.closed|sum > 0 %}
+<div class="card p-4 mb-4">
+  <div class="flex items-baseline justify-between mb-2">
+    <div>
+      <div class="font-bold text-navy-900 text-sm">📈 أداء الموظف شهرياً</div>
+      <div class="text-xs text-slate-500">المهام المُغلَقة على مدار آخر 6 شهور (الأرشيف محسوب)</div>
+    </div>
+    <div class="text-xs text-slate-500">
+      إجمالي مهامه:
+      <strong class="text-navy-900 font-mono">{{ drill_monthly.user_total }}</strong>
+    </div>
+  </div>
+  <div style="height:160px;position:relative">
+    <canvas id="empMonthly"></canvas>
+  </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+  (function(){
+    if (typeof Chart === 'undefined') return;
+    var cv = document.getElementById('empMonthly');
+    if (!cv) return;
+    new Chart(cv, {
+      type: 'bar',
+      data: {
+        labels: {{ drill_monthly.labels|tojson }},
+        datasets: [{
+          label: 'مهام مُغلَقة',
+          data: {{ drill_monthly.closed|tojson }},
+          backgroundColor: '#10b981',
+          borderRadius: 6, maxBarThickness: 28,
+        }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: {legend: {display: false}, tooltip: {rtl: true}},
+        scales: {
+          x: {grid: {display: false}, ticks: {font: {family: 'Cairo,sans-serif', size: 11}}},
+          y: {beginAtZero: true, ticks: {precision: 0, font: {family: 'Cairo,sans-serif', size: 11}}}
+        }
+      }
+    });
+  })();
+</script>
+{% endif %}
+{% endif %}
+
+{# Employees-tab landing — grid of cards instead of a Kanban. #}
+{% if employee_cards is not none %}
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+  {% for emp in employee_cards %}
+  {% if emp.user %}
+  <a href="{{ url_for('tasks.index', scope='employees', user_id=emp.user.id) }}"
+     class="card p-5 hover:border-emerald-300 hover:shadow-soft transition block">
+    <div class="flex items-center gap-3 mb-3">
+      <div class="w-10 h-10 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-sm">
+        {{ (emp.user.full_name or '?')[:2] }}
+      </div>
+      <div class="min-w-0">
+        <div class="font-bold text-navy-900 truncate">{{ emp.user.full_name }}</div>
+        <div class="text-xs text-slate-500 truncate">{{ emp.user.email }}</div>
+      </div>
+    </div>
+    {# MARSOUD-TASK-REVIEW-NOT-INCOMPLETE (2026-08-06) — new
+       "بانتظار المراجعة" cell surfaces tasks the assignee has
+       finished but that are still waiting on the creator to
+       approve. Ticket text: "يمكن إظهارها بشكل منفصل ضمن إحصائية
+       بانتظار المراجعة". `مكتمل` continues to include REVIEW so
+       the aggregate matches the ticket's primary ask; this cell
+       is the disambiguating drill-down. #}
+    <div class="grid grid-cols-5 gap-2 text-center mb-3">
+      <div><div class="text-lg font-bold text-navy-900">{{ emp.total }}</div><div class="text-[10px] text-slate-500">إجمالي</div></div>
+      <div><div class="text-lg font-bold text-emerald-700">{{ emp.done }}</div><div class="text-[10px] text-slate-500">مكتمل</div></div>
+      <div><div class="text-lg font-bold text-sky-700">{{ emp.in_progress }}</div><div class="text-[10px] text-slate-500">جارٍ</div></div>
+      <div><div class="text-lg font-bold {% if emp.review %}text-amber-600{% else %}text-slate-500{% endif %}">{{ emp.review or 0 }}</div><div class="text-[10px] text-slate-500">بانتظار المراجعة</div></div>
+      <div><div class="text-lg font-bold {% if emp.overdue %}text-rose-600{% else %}text-slate-500{% endif %}">{{ emp.overdue }}</div><div class="text-[10px] text-slate-500">متأخر</div></div>
+    </div>
+    <div class="text-xs text-slate-500 mb-1 flex justify-between">
+      <span>الإنجاز</span><span class="font-mono font-semibold">{{ emp.progress_pct }}%</span>
+    </div>
+    <div class="h-2 bg-slate-100 rounded-full overflow-hidden">
+      <div class="h-full bg-emerald-500" style="width: {{ emp.progress_pct }}%"></div>
+    </div>
+  </a>
+  {% endif %}
+  {% else %}
+  <div class="col-span-full text-sm text-slate-500 text-center py-10 card p-6">لا يوجد موظفون بعد.</div>
+  {% endfor %}
+</div>
+{% else %}
+
+{# MARSOUD-TASKS-P34 - one calm row; the rest under "advanced" #}
+{% set _adv = (priority_filter or sort or created_range) %}
+{% set _anyf = (q_search or project_filter or assignee_filter or priority_filter or sort or created_range or due) %}
+<form method="GET" class="mb-3 card p-3" id="task-filters-form">
+{% if can_see_all and scope and scope != 'mine' %}<input type="hidden" name="scope" value="{{ scope }}">{% endif %}
+{% if drill_user %}<input type="hidden" name="user_id" value="{{ drill_user.id }}">{% endif %}
+{% if due %}<input type="hidden" name="due" value="{{ due }}">{% endif %}
+{% if view_mode != 'board' %}<input type="hidden" name="view" value="{{ view_mode }}">{% endif %}
+  <div class="flex flex-wrap items-center gap-2">
+    <input type="search" name="q" value="{{ q_search }}" placeholder="ابحث في عنوان المهمة" class="input text-sm" style="flex:1 1 180px;min-width:150px" aria-label="بحث">
+    <select name="project_id" class="select text-sm" style="flex:0 1 190px;min-width:120px" aria-label="المشروع">
+      <option value="">كل المشاريع</option>
+      {% for p in projects %}<option value="{{ p.id }}" {% if project_filter == p.id|string %}selected{% endif %}>{{ p.name }}</option>{% endfor %}
+    </select>
+    <select name="assignee" class="select text-sm" style="flex:0 1 170px;min-width:120px" aria-label="المُعيَّن إليه">
+      <option value="">كل الأشخاص</option>
+      {% for u in users %}{% if u %}<option value="{{ u.id }}" {% if assignee_filter == u.id|string %}selected{% endif %}>{{ u.full_name }}</option>{% endif %}{% endfor %}
+    </select>
+    <button type="submit" class="btn-primary text-sm">تطبيق</button>
+    {% if _anyf %}<a href="{{ url_for('tasks.index', scope=scope if can_see_all and scope != 'mine' else None, user_id=drill_user.id if drill_user else None) }}" class="text-xs text-slate-500 hover:underline">مسح الفلاتر</a>{% endif %}
+  </div>
+  <details class="mt-2" {% if _adv %}open{% endif %}>
+    <summary class="text-xs text-slate-500" style="cursor:pointer">فلاتر متقدمة</summary>
+    <div class="flex flex-wrap items-end gap-3 mt-2">
+      <div>
+        <label class="block text-xs text-slate-500 mb-1">الأولوية</label>
+        <select name="priority" class="select text-sm">
+          <option value="">الكل</option>
+          {% for p in priorities %}<option value="{{ p.name }}" {% if priority_filter == p.name %}selected{% endif %}>{{ p.label_ar }}</option>{% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs text-slate-500 mb-1">الترتيب</label>
+        <select name="sort" class="select text-sm">
+          <option value="" {% if not sort %}selected{% endif %}>افتراضي</option>
+          <option value="newest" {% if sort == 'newest' %}selected{% endif %}>الأحدث أولاً</option>
+          <option value="oldest" {% if sort == 'oldest' %}selected{% endif %}>الأقدم أولاً</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs text-slate-500 mb-1">تاريخ الإنشاء</label>
+        <select name="created_range" id="created-range-select" class="select text-sm">
+          <option value="" {% if not created_range %}selected{% endif %}>الكل</option>
+          <option value="today"      {% if created_range == 'today' %}selected{% endif %}>اليوم</option>
+          <option value="yesterday"  {% if created_range == 'yesterday' %}selected{% endif %}>أمس</option>
+          <option value="last7"      {% if created_range == 'last7' %}selected{% endif %}>آخر 7 أيام</option>
+          <option value="last30"     {% if created_range == 'last30' %}selected{% endif %}>آخر 30 يوم</option>
+          <option value="this_month" {% if created_range == 'this_month' %}selected{% endif %}>هذا الشهر</option>
+          <option value="last_month" {% if created_range == 'last_month' %}selected{% endif %}>الشهر الماضي</option>
+          <option value="custom"     {% if created_range == 'custom' %}selected{% endif %}>نطاق مخصص</option>
+        </select>
+      </div>
+      <div id="custom-range-fields" style="display:{% if created_range == 'custom' %}flex{% else %}none{% endif %}" class="items-end gap-2">
+        <div>
+          <label class="block text-xs text-slate-500 mb-1">من</label>
+          <input type="date" name="from" value="{{ date_from }}" class="input text-sm">
+        </div>
+        <div>
+          <label class="block text-xs text-slate-500 mb-1">إلى</label>
+          <input type="date" name="to" value="{{ date_to }}" class="input text-sm">
+        </div>
+      </div>
+    </div>
+  </details>
+</form>
+
+{# MARSOUD-TASK-CREATED-AT — quick-filter pill row above the Kanban. #}
+{% macro quick_pill(label, arg) -%}
+  {%- set active = (created_range == arg) -%}
+  <a class="px-3 py-1 rounded-full border text-xs {% if active %}bg-emerald-600 text-white border-emerald-600{% else %}bg-white text-slate-700 border-slate-200 hover:bg-slate-50{% endif %}"
+     href="{{ url_for('tasks.index',
+                       scope=scope if can_see_all and scope != 'mine' else None,
+                       user_id=drill_user.id if drill_user else None,
+                       project_id=project_filter or None,
+                       priority=priority_filter or None,
+                       assignee=assignee_filter or None,
+                       sort=sort or None,
+                       created_range=arg or None,
+                         q=q_search or None, due=due or None,
+                         view=view_mode if view_mode != 'board' else None) }}">{{ label }}</a>
+{%- endmacro %}
+<div class="flex flex-wrap gap-2 mb-3 items-center">
+  {# MARSOUD-TASKS-P34 #}
+  {% macro due_pill(label, arg, n) -%}
+    {%- set on = (due == arg) -%}
+    <a class="tk-chip{% if on %} on{% endif %}{% if arg == 'overdue' and n %} bad{% endif %}"
+       href="{{ url_for('tasks.index',
+                         scope=scope if can_see_all and scope != 'mine' else None,
+                         user_id=drill_user.id if drill_user else None,
+                         project_id=project_filter or None,
+                         priority=priority_filter or None,
+                         assignee=assignee_filter or None,
+                         sort=sort or None,
+                         created_range=created_range or None,
+                         q=q_search or None,
+                         due=None if on else arg,
+                         view=view_mode if view_mode != 'board' else None) }}">{{ label }} <b>{{ n }}</b></a>
+  {%- endmacro %}
+  {# MARSOUD-TASKS-P39 - board / list switch #}
+  {% macro view_pill(label, v) -%}
+    <a class="tk-seg{% if view_mode == v %} on{% endif %}"
+       href="{{ url_for('tasks.index',
+                         scope=scope if can_see_all and scope != 'mine' else None,
+                         user_id=drill_user.id if drill_user else None,
+                         project_id=project_filter or None,
+                         priority=priority_filter or None,
+                         assignee=assignee_filter or None,
+                         sort=sort or None,
+                         created_range=created_range or None,
+                         q=q_search or None,
+                         due=due or None,
+                         view=v) }}">{{ label }}</a>
+  {%- endmacro %}
+  <span class="tk-segs">{{ view_pill('بورد', 'board') }}{{ view_pill('قائمة', 'list') }}{{ view_pill('تقويم', 'calendar') }}</span>
+  <script>
+  (function(){
+    try{
+      var url=new URL(window.location.href), v=url.searchParams.get('view');
+      if(v){localStorage.setItem('marsoud:tasks:view',v);}
+      else{var sv=localStorage.getItem('marsoud:tasks:view'); if(sv==='list'||sv==='calendar'){url.searchParams.set('view',sv); window.location.replace(url.toString());}}
+    }catch(_){}
+  })();
+  </script>
+  {{ due_pill('متأخرة', 'overdue', p34_over) }}
+  {{ due_pill('موعدها قريب', 'soon', p34_soon) }}
+  <span class="text-xs text-slate-500">إنشاء:</span>
+  {{ quick_pill('اليوم', 'today') }}
+  {{ quick_pill('أمس', 'yesterday') }}
+  {{ quick_pill('آخر 7 أيام', 'last7') }}
+  {% if created_range %}
+  {{ quick_pill('مسح', '') }}
   {% endif %}
 </div>
 
-<form method="GET" class="flex flex-wrap items-end gap-3 mb-4 card p-4">
-  <div>
-    <label class="block text-xs font-semibold text-slate-700 mb-1">المشروع</label>
-    <select name="project_id" class="select text-sm">
-      <option value="">الكل</option>
-      {% for p in projects %}<option value="{{ p.id }}" {% if project_filter == p.id|string %}selected{% endif %}>{{ p.name }}</option>{% endfor %}
-    </select>
-  </div>
-  <div>
-    <label class="block text-xs font-semibold text-slate-700 mb-1">الأولوية</label>
-    <select name="priority" class="select text-sm">
-      <option value="">الكل</option>
-      {% for p in priorities %}<option value="{{ p.name }}" {% if priority_filter == p.name %}selected{% endif %}>{{ p.label_ar }}</option>{% endfor %}
-    </select>
-  </div>
-  <div>
-    <label class="block text-xs font-semibold text-slate-700 mb-1">المُعيَّن إليه</label>
-    <select name="assignee" class="select text-sm">
-      <option value="">الكل</option>
-      {% for u in users %}{% if u %}<option value="{{ u.id }}" {% if assignee_filter == u.id|string %}selected{% endif %}>{{ u.full_name }}</option>{% endif %}{% endfor %}
-    </select>
-  </div>
-  <button type="submit" class="btn-primary text-sm">تطبيق</button>
-</form>
+<script>
+(function() {
+  var sel = document.getElementById('created-range-select');
+  var wrap = document.getElementById('custom-range-fields');
+  if (sel && wrap) sel.addEventListener('change', function() {
+    wrap.style.display = (sel.value === 'custom') ? 'flex' : 'none';
+  });
+})();
+</script>
 
-<div class="grid grid-cols-5 gap-3">
+{# MARSOUD-MOBILE-FIX v2 (Ibrahim 2026-07-03) — one column per swipe
+   on phone. Previous 80vw / 280px cap left ~110px of the neighbour
+   visible, so titles got clipped. Now: each column fills the visible
+   content area (viewport minus the 0.75rem row padding on each side),
+   scroll-snap docks EXACTLY one column at a time. Tablet+ (≥sm)
+   goes back to a 320px cap so 2 columns fit; lg+ is the desktop grid. #}
+{% if view_mode == 'board' %}
+{# MARSOUD-TASKS-P33 - drag & drop (mouse) + long-press drag (touch) between status columns #}
+<style>
+.tk-card[data-url]{cursor:grab;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.tk-card.tk-drag{opacity:.35}
+.tk-card:not([data-st="DONE"]) .tk-arch{display:none}
+.tk-col.tk-over{outline:2px dashed #10b981;outline-offset:-2px;background:#ecfdf5!important}
+.tk-colbody{min-height:70px}
+/* MARSOUD-TASKS-P39 - list view + switch */
+.tk-segs{display:inline-flex;border:1px solid #e2e8f0;border-radius:999px;overflow:hidden;background:#fff;margin-inline-end:6px}
+.tk-seg{padding:3px 14px;font-size:12px;color:#475569}
+.tk-seg.on{background:#059669;color:#fff}
+.tk-list th{cursor:pointer;white-space:nowrap}
+.tk-list th.asc::after{content:" \25B2";font-size:9px}
+.tk-list th.desc::after{content:" \25BC";font-size:9px}
+.tk-list tr.tk-done{opacity:.6}
+/* MARSOUD-TASKS-P35 - calmer cards */
+.tk-meta{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* MARSOUD-TASKS-P40 */
+.tk-badges{display:flex;flex-wrap:wrap;gap:.2rem .7rem;margin-top:.25rem;font-size:10px;color:#64748b}
+.tk-badges .ok{color:#059669}
+.tk-move{margin-top:4px}
+.tk-move summary{cursor:pointer;font-size:11px;color:#64748b;list-style:none}
+.tk-move summary::-webkit-details-marker{display:none}
+.tk-move[open] summary{color:#059669}
+@media (hover:hover){.tk-move summary{opacity:0;transition:opacity .15s}.tk-card:hover .tk-move summary,.tk-move[open] summary{opacity:1}}
+.tk-toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:80;background:#1e293b;color:#fff;font-size:13px;padding:9px 16px;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.2);max-width:90vw}
+.tk-toast.err{background:#b91c1c}
+body.tk-touching{overscroll-behavior:contain}
+</style>
+<script>
+(function(){
+  var card=null, fromBody=null, fromNext=null, busy=false;
+  function toast(msg,err){
+    var t=document.createElement('div'); t.className='tk-toast'+(err?' err':''); t.textContent=msg;
+    document.body.appendChild(t); setTimeout(function(){t.remove();},3500);
+  }
+  function token(){
+    var m=document.querySelector('meta[name="csrf-token"]'); if(m){return m.content;}
+    var i=document.querySelector('input[name="csrf_token"]'); return i?i.value:'';
+  }
+  function recount(col){
+    if(!col){return;}
+    var body=col.querySelector('.tk-colbody'); if(!body){return;}
+    var n=body.querySelectorAll(':scope > .tk-card').length;
+    var c=col.querySelector('.tk-count'); if(c){c.textContent=n;}
+    var tcn=document.querySelector('.tk-tabcount[data-for="'+col.dataset.status+'"]'); if(tcn){tcn.textContent=n;}
+    var ph=body.querySelector(':scope > .tk-empty');
+    if(n===0&&!ph){var d=document.createElement('div'); d.className='tk-empty text-xs text-slate-500 text-center py-4'; d.textContent='لا مهام'; body.appendChild(d);}
+    if(n>0&&ph){ph.remove();}
+  }
+  function clearOver(){document.querySelectorAll('.tk-col.tk-over').forEach(function(c){c.classList.remove('tk-over');});}
+  function doMove(col){
+    var to=col.dataset.status, body=col.querySelector('.tk-colbody');
+    var oldCol=fromBody.closest('.tk-col'), from=oldCol&&oldCol.dataset.status;
+    if(!to||to===from||!body){return;}
+    var c=card, url=c.dataset.url;
+    busy=true;
+    var ph=body.querySelector(':scope > .tk-empty'); if(ph){ph.remove();}
+    body.insertBefore(c,body.firstChild); recount(col); recount(oldCol);
+    var fd=new FormData(); fd.append('new_status',to);
+    var h={'X-Requested-With':'fetch'}; var t=token(); if(t){h['X-CSRFToken']=t; fd.append('csrf_token',t);}
+    fetch(url,{method:'POST',headers:h,body:fd,credentials:'same-origin'})
+    .then(function(r){return r.json().catch(function(){return {ok:false,error:'تعذر الحفظ'};});})
+    .then(function(j){
+      if(!j.ok){throw new Error(j.error||'تعذر الحفظ');}
+      c.dataset.st=to;
+      c.querySelectorAll('select[name="new_status"] option').forEach(function(o){var v=(o.value===to);o.hidden=v;o.disabled=v;});
+      var sel=c.querySelector('select[name="new_status"]'); if(sel&&sel.value===to){sel.selectedIndex=-1;}
+      toast('تم النقل إلى: '+(j.label||to));
+    })
+    .catch(function(err){
+      fromBody.insertBefore(c,fromNext&&fromNext.parentNode===fromBody?fromNext:null);
+      recount(col); recount(oldCol);
+      toast(err.message||'تعذر الحفظ',true);
+    })
+    .then(function(){busy=false;});
+  }
+  /* ---- mouse / desktop ---- */
+  document.addEventListener('dragstart',function(e){
+    var c=e.target.closest&&e.target.closest('.tk-card[data-url]'); if(!c||busy){return;}
+    card=c; fromBody=c.parentNode; fromNext=c.nextSibling;
+    try{e.dataTransfer.setData('text/plain',c.dataset.tid); e.dataTransfer.effectAllowed='move';}catch(x){}
+    setTimeout(function(){c.classList.add('tk-drag');},0);
+  });
+  document.addEventListener('dragend',function(){
+    if(card){card.classList.remove('tk-drag');} card=null; clearOver();
+  });
+  document.addEventListener('dragover',function(e){
+    if(!card){return;}
+    var b=document.querySelector('.tk-board');
+    if(b){
+      var r=b.getBoundingClientRect();
+      if(e.clientX>r.right-60){b.scrollLeft+=22;} else if(e.clientX<r.left+60){b.scrollLeft-=22;}
+    }
+    var col=e.target.closest&&e.target.closest('.tk-col'); if(!col){return;}
+    e.preventDefault(); e.dataTransfer.dropEffect='move';
+    if(!col.classList.contains('tk-over')){clearOver(); col.classList.add('tk-over');}
+  });
+  document.addEventListener('drop',function(e){
+    if(!card){return;}
+    var col=e.target.closest&&e.target.closest('.tk-col'); if(!col){return;}
+    e.preventDefault(); clearOver();
+    doMove(col);
+  });
+  /* ---- touch: long-press a card (about 0.3s), then drag ---- */
+  var tc=null, tt=null, tact=false, tghost=null, tsx=0, tsy=0, tox=0, toy=0, tlx=0, tly=0, traf=null, tclick=false, tsnap='';
+  function tclean(){
+    clearTimeout(tt); tt=null;
+    if(tghost){tghost.remove(); tghost=null;}
+    if(tc){tc.classList.remove('tk-drag');}
+    document.body.classList.remove('tk-touching');
+    var b=document.querySelector('.tk-board'); if(b){b.style.scrollSnapType=tsnap;}
+    if(traf){cancelAnimationFrame(traf); traf=null;}
+    tact=false; tc=null; clearOver();
+  }
+  function tloop(){
+    if(!tact){return;}
+    var b=document.querySelector('.tk-board');
+    if(b){
+      var r=b.getBoundingClientRect();
+      if(tlx>r.right-60){b.scrollLeft+=14;} else if(tlx<r.left+60){b.scrollLeft-=14;}
+    }
+    var vh=window.innerHeight||document.documentElement.clientHeight;
+    if(tly>vh-70){window.scrollBy(0,14);} else if(tly<70){window.scrollBy(0,-14);}
+    traf=requestAnimationFrame(tloop);
+  }
+  function tbegin(){
+    if(!tc){return;}
+    tact=true; card=tc; fromBody=tc.parentNode; fromNext=tc.nextSibling;
+    tc.classList.add('tk-drag'); document.body.classList.add('tk-touching');
+    var r=tc.getBoundingClientRect(); tox=tsx-r.left; toy=tsy-r.top; tlx=tsx; tly=tsy;
+    tghost=tc.cloneNode(true);
+    tghost.className=tc.className.replace('tk-drag','').trim();
+    tghost.removeAttribute('data-url'); tghost.removeAttribute('draggable');
+    tghost.style.cssText='position:fixed;z-index:90;pointer-events:none;margin:0;width:'+r.width+'px;left:'+r.left+'px;top:'+r.top+'px;opacity:.92;box-shadow:0 10px 25px rgba(0,0,0,.25);transform:rotate(2deg)';
+    document.body.appendChild(tghost);
+    var b=document.querySelector('.tk-board'); if(b){tsnap=b.style.scrollSnapType; b.style.scrollSnapType='none';}
+    if(navigator.vibrate){try{navigator.vibrate(15);}catch(x){}}
+    traf=requestAnimationFrame(tloop);
+  }
+  document.addEventListener('touchstart',function(e){
+    if(busy||card||tc||e.touches.length!==1){return;}
+    var c=e.target.closest&&e.target.closest('.tk-card[data-url]'); if(!c){return;}
+    if(e.target.closest('select,input,button,textarea,form')){return;}
+    var t=e.touches[0]; tsx=t.clientX; tsy=t.clientY; tc=c;
+    tt=setTimeout(tbegin,320);
+  },{passive:true});
+  document.addEventListener('touchmove',function(e){
+    if(!tc){return;}
+    var t=e.touches[0];
+    if(!tact){
+      if(Math.abs(t.clientX-tsx)>8||Math.abs(t.clientY-tsy)>8){tclean();}
+      return;
+    }
+    e.preventDefault();
+    tlx=t.clientX; tly=t.clientY;
+    if(tghost){tghost.style.left=(tlx-tox)+'px'; tghost.style.top=(tly-toy)+'px';}
+    var el=document.elementFromPoint(tlx,tly), col=el&&el.closest&&el.closest('.tk-col');
+    clearOver(); if(col){col.classList.add('tk-over');}
+  },{passive:false});
+  document.addEventListener('touchend',function(e){
+    if(!tc){return;}
+    if(!tact){tclean();return;}
+    e.preventDefault();
+    var t=e.changedTouches[0], el=document.elementFromPoint(t.clientX,t.clientY), col=el&&el.closest&&el.closest('.tk-col');
+    tclick=true; setTimeout(function(){tclick=false;},500);
+    if(col){doMove(col);}
+    card=null; tclean();
+  },{passive:false});
+  document.addEventListener('touchcancel',function(){if(tc){card=null; tclean();}});
+  document.addEventListener('contextmenu',function(e){if(tc){e.preventDefault();}});
+  document.addEventListener('click',function(e){if(tclick){e.preventDefault(); e.stopPropagation();}},true);
+})();
+</script>
+{# MARSOUD-TASKS-P34 - mobile: jump between status columns #}
+<style>
+.tk-chip{display:inline-block;padding:3px 11px;border:1px solid #e2e8f0;border-radius:999px;font-size:12px;background:#fff;color:#475569}
+.tk-chip b{font-family:monospace;margin-inline-start:3px}
+.tk-chip.bad{border-color:#fda4af;color:#be123c;background:#fff1f2}
+.tk-chip.on{background:#059669;border-color:#059669;color:#fff}
+.tk-tabs{display:flex;gap:6px;overflow-x:auto;margin-bottom:8px;padding:2px 0}
+.tk-tab{flex:0 0 auto;border:1px solid #e2e8f0;border-radius:999px;padding:5px 12px;font-size:12px;background:#fff;color:#475569}
+.tk-tab.on{background:#059669;border-color:#059669;color:#fff}
+.tk-tabcount{font-family:monospace;opacity:.8;margin-inline-start:4px}
+@media (min-width:640px){.tk-tabs{display:none}}
+</style>
+<div class="tk-tabs">
+  {% for s in kanban %}<button type="button" class="tk-tab" data-go="{{ s.name }}">{{ s.label_ar }}<span class="tk-tabcount" data-for="{{ s.name }}">{{ columns.get(s, [])|length }}</span></button>{% endfor %}
+</div>
+<script>
+(function(){
+  var board=document.querySelector('.tk-board'), tabs=document.querySelectorAll('.tk-tab');
+  if(!board||!tabs.length){return;}
+  function setOn(st){tabs.forEach(function(t){t.classList.toggle('on',t.dataset.go===st);});}
+  tabs.forEach(function(t){
+    t.addEventListener('click',function(){
+      var col=board.querySelector('.tk-col[data-status="'+t.dataset.go+'"]');
+      if(col){col.scrollIntoView({behavior:'smooth',inline:'start',block:'nearest'}); setOn(t.dataset.go);}
+    });
+  });
+  var tm;
+  board.addEventListener('scroll',function(){
+    clearTimeout(tm);
+    tm=setTimeout(function(){
+      var br=board.getBoundingClientRect(), mid=br.left+br.width/2, best=null, bd=1e9;
+      board.querySelectorAll('.tk-col').forEach(function(c){
+        var r=c.getBoundingClientRect(), d=Math.abs(r.left+r.width/2-mid);
+        if(d<bd){bd=d; best=c;}
+      });
+      if(best){setOn(best.dataset.status);}
+    },80);
+  },{passive:true});
+  setOn(tabs[0].dataset.go);
+})();
+</script>
+{# MARSOUD-TASKS-P38 - quick add: "+" in a column header opens a one-line title form #}
+{% if has_permission('tasks.manage') %}
+<style>
+.tk-add{border:1px solid #cbd5e1;border-radius:6px;width:22px;height:22px;line-height:18px;font-size:15px;color:#059669;background:#fff;cursor:pointer}
+.tk-add:hover{background:#ecfdf5;border-color:#6ee7b7}
+.tk-quick{display:flex;gap:6px;align-items:center;margin-bottom:8px}
+</style>
+<script>
+window.TK_Q={url:{{ url_for('tasks.quick_add')|tojson }},project:{{ (project_filter or '')|tojson }},assignee:{{ (assignee_filter or (drill_user.id|string if drill_user else ''))|tojson }}};
+(function(){
+  var CFG=window.TK_Q;
+  function toast(msg,err){
+    var t=document.createElement('div'); t.className='tk-toast'+(err?' err':''); t.textContent=msg;
+    document.body.appendChild(t); setTimeout(function(){t.remove();},3500);
+  }
+  function token(){
+    var m=document.querySelector('meta[name="csrf-token"]'); if(m){return m.content;}
+    var i=document.querySelector('input[name="csrf_token"]'); return i?i.value:'';
+  }
+  function refresh(){
+    return fetch(location.href,{credentials:'same-origin'}).then(function(r){return r.text();}).then(function(html){
+      var doc=new DOMParser().parseFromString(html,'text/html');
+      var nb=doc.querySelector('.tk-board'), ob=document.querySelector('.tk-board');
+      if(!nb||!ob){location.reload(); return;}
+      ob.innerHTML=nb.innerHTML;
+      doc.querySelectorAll('.tk-tabcount').forEach(function(n){
+        var m=document.querySelector('.tk-tabcount[data-for="'+n.dataset.for+'"]'); if(m){m.textContent=n.textContent;}
+      });
+    });
+  }
+  function send(f,status,inp){
+    var title=inp.value.trim(); if(!title){inp.focus(); return;}
+    if(f.dataset.busy){return;} f.dataset.busy='1';
+    var fd=new FormData(); fd.append('title',title); fd.append('status',status);
+    if(CFG.project){fd.append('project_id',CFG.project);}
+    if(CFG.assignee){fd.append('assignee',CFG.assignee);}
+    var h={}; var t=token(); if(t){h['X-CSRFToken']=t; fd.append('csrf_token',t);}
+    fetch(CFG.url,{method:'POST',headers:h,body:fd,credentials:'same-origin'})
+    .then(function(r){return r.json().catch(function(){return {ok:false,error:'تعذر الحفظ'};});})
+    .then(function(j){
+      if(!j.ok){throw new Error(j.error||'تعذر الحفظ');}
+      return refresh().then(function(){
+        toast(j.warn||'تمت إضافة المهمة');
+        var again=document.querySelector('.tk-col[data-status="'+status+'"] .tk-add'); if(again){again.click();}
+      });
+    })
+    .catch(function(err){delete f.dataset.busy; toast(err.message||'تعذر الحفظ',true);});
+  }
+  document.addEventListener('click',function(e){
+    var b=e.target.closest&&e.target.closest('.tk-add'); if(!b){return;}
+    var col=b.closest('.tk-col'); if(!col){return;}
+    var open=col.querySelector('.tk-quick'); if(open){open.querySelector('input').focus(); return;}
+    var f=document.createElement('form'); f.className='tk-quick';
+    f.innerHTML='<input type="text" maxlength="200" placeholder="عنوان المهمة" class="input text-sm" style="flex:1;min-width:0"><button type="submit" class="btn-primary text-xs">إضافة</button><button type="button" class="text-xs text-slate-500">إلغاء</button>';
+    var body=col.querySelector('.tk-colbody'); body.parentNode.insertBefore(f,body);
+    var inp=f.querySelector('input'); inp.focus();
+    f.addEventListener('submit',function(ev){ev.preventDefault(); send(f,col.dataset.status,inp);});
+    f.querySelector('button[type="button"]').addEventListener('click',function(){f.remove();});
+    inp.addEventListener('keydown',function(ev){if(ev.key==='Escape'){f.remove();}});
+  });
+})();
+</script>
+{% endif %}
+<div class="mobile-kanban-hint text-center text-xs text-slate-500 mb-2 sm:hidden">
+  ← اسحب يمين وشمال بين الأعمدة →
+</div>
+<div class="tk-board flex lg:grid lg:grid-cols-5 gap-3 overflow-x-auto lg:overflow-visible pb-2 snap-x snap-mandatory lg:snap-none -mx-3 px-3 lg:mx-0 lg:px-0">
   {% for s in kanban %}
-  <div class="bg-slate-50 rounded-lg p-3">
-    <div class="flex items-center justify-between mb-3 pb-2 border-b border-slate-200">
+  <div data-status="{{ s.name }}" class="tk-col bg-slate-50 rounded-lg p-3 flex-shrink-0 w-[calc(100vw-1.5rem)] sm:w-[320px] lg:w-auto snap-start snap-always">
+    <div class="flex items-center justify-between mb-3 pb-2 border-b border-slate-200 gap-2">
       <span class="badge {{ s.badge_class }} text-xs">{{ s.label_ar }}</span>
-      <span class="text-xs font-mono text-slate-500">{{ columns.get(s, [])|length }}</span>
+      <div class="flex items-center gap-2">
+        {# MARSOUD-TASK-ARCHIVE-01 — bulk archive button on DONE column. #}
+        {% if s.name == 'DONE' and has_permission('tasks.archive') and columns.get(s, [])|length > 0 %}
+        <form method="POST" action="{{ url_for('tasks.archive_all_done') }}"
+              onsubmit="return confirm('أرشفة كل المهام المكتملة الآن؟ تختفي من البورد لكن تظل قابلة للاستعادة.');">
+          <button type="submit" class="text-[10px] text-slate-500 hover:text-emerald-700 hover:underline" title="أرشفة كل المكتملة">🗂 أرشفة الكل</button>
+        </form>
+        {% endif %}
+        {% if has_permission('tasks.manage') %}<button type="button" class="tk-add" title="مهمة جديدة في هذا العمود" aria-label="إضافة مهمة">+</button>{% endif %}
+          <span class="tk-count text-xs font-mono text-slate-500">{{ columns.get(s, [])|length }}</span>
+      </div>
     </div>
-    <div class="space-y-2">
+    <div class="space-y-2 tk-colbody">
       {% for t in columns.get(s, []) %}
-      <div class="bg-white rounded-md border border-slate-200 p-3 hover:shadow-soft transition">
-        <a href="{{ url_for('tasks.detail', task_id=t.id) }}" class="text-sm font-semibold text-navy-900 hover:text-brand-600 block">{{ t.title }}</a>
-        <div class="text-xs text-slate-500 mt-1">{% if t.project %}{{ t.project.name }}{% else %}<em class="text-slate-400">مهمة مستقلة</em>{% endif %}</div>
-        <div class="mt-2 flex items-center justify-between text-xs">
+      <div data-st="{{ s.name }}" class="tk-card bg-white rounded-md border border-slate-200 p-3 hover:shadow-soft transition"{% if t.is_overdue %} style="border-inline-start:4px solid #fb7185"{% endif %}{% if has_permission('tasks.manage') %} draggable="true" data-tid="{{ t.id }}" data-url="{{ url_for('tasks.status', task_id=t.id) }}"{% endif %}>
+        {# MARSOUD-TASK-CONTEXT — carry the origin URL through the
+           detail page so Edit / Delete land back on the same list. #}
+        <a href="{{ url_for('tasks.detail', task_id=t.id, return_to=request.full_path) }}" class="text-sm font-semibold text-navy-900 hover:text-brand-600 block">{{ t.title }}</a>
+        <div class="mt-2 flex items-center justify-between text-xs flex-wrap gap-1">
           <span class="badge {{ t.priority.badge_class }} text-[10px]">{{ t.priority.label_ar }}</span>
           {% if t.deadline %}
-          <span class="font-mono {% if t.is_overdue %}text-rose-600 font-bold{% else %}text-slate-500{% endif %}">{{ t.deadline.isoformat() }}</span>
+            {% if t.is_overdue %}
+              <span class="badge badge-overdue text-[10px]">⚠ {{ t.deadline.isoformat() }}</span>
+            {% elif t.deadline_soon %}
+              <span class="badge badge-partial text-[10px]">⏰ {{ t.deadline.isoformat() }}</span>
+            {% else %}
+              <span class="font-mono text-slate-500">{{ t.deadline.isoformat() }}</span>
+            {% endif %}
           {% endif %}
         </div>
-        <div class="mt-1 text-xs text-slate-400">{{ t.assigned_to.full_name if t.assigned_to else '—' }}</div>
+        {# MARSOUD-TASKS-P35 - one meta line: assignee · project #}
+        {% set names = t.all_assignees %}
+        {% set _who = (names[0].full_name ~ (" +" ~ (names|length - 1) if names|length > 1 else "")) if names else "—" %}
+        {% set _proj = t.project.name if t.project else "مهمة مستقلة" %}
+        <div class="tk-meta mt-1 text-xs text-slate-500" title="{{ _who }} · {{ _proj }}">{{ _who }} · {{ _proj }}</div>
+        {# MARSOUD-TASKS-P40 - counters, shown only when non-zero #}
+          {% set _c = p40.get(t.id) if p40 else None %}
+          {% if _c and (_c.c or _c.s or _c.a) %}<div class="tk-badges">
+            {% if _c.c %}<span>تعليقات {{ _c.c }}</span>{% endif %}
+            {% if _c.s %}<span{% if _c.sd == _c.s %} class="ok"{% endif %}>مهام فرعية {{ _c.sd }}/{{ _c.s }}</span>{% endif %}
+            {% if _c.a %}<span>مرفقات {{ _c.a }}</span>{% endif %}
+          </div>{% endif %}
+          <div class="mt-1 text-[10px] text-slate-500" title="{{ t.created_at | company_dt('%Y-%m-%d %H:%M') }}">{% if t.created_by %}أنشأها {{ t.created_by.full_name }} · {% endif %}{{ t.created_at | relative_date }}</div>
         {% if has_permission('tasks.manage') %}
-        <form method="POST" action="{{ url_for('tasks.status', task_id=t.id) }}" class="mt-2 flex gap-1">
-          <input type="hidden" name="return_to" value="kanban">
+        {# MARSOUD-TASK-CONTEXT — send the full current URL as return_to
+           so the status flip lands the user back on the same drill-down
+           (employee, project, scope). The legacy `return_to=kanban`
+           sentinel is still honoured by the route as "go to /tasks/". #}
+        <details class="tk-move"><summary>نقل لحالة تانية</summary>
+        <form method="POST" action="{{ url_for('tasks.status', task_id=t.id) }}" class="mt-1 flex gap-1">
+          <input type="hidden" name="return_to" value="{{ request.full_path }}">
           <select name="new_status" class="select text-xs py-1">
-            {% for st in kanban %}{% if st != t.status %}<option value="{{ st.name }}">→ {{ st.label_ar }}</option>{% endif %}{% endfor %}
+            {% for st in kanban %}<option value="{{ st.name }}"{% if st == t.status %} hidden disabled{% endif %}>→ {{ st.label_ar }}</option>{% endfor %}
           </select>
           <button type="submit" class="text-xs text-brand-600 hover:underline">حفظ</button>
+        </form></details>
+        {% endif %}
+        {# MARSOUD-TASK-ARCHIVE-01 — per-task archive on DONE column. #}
+        {% if has_permission('tasks.archive') %}
+        <form method="POST" action="{{ url_for('tasks.archive', task_id=t.id) }}"
+              class="mt-1 inline tk-arch">
+          <button type="submit" class="text-[10px] text-slate-500 hover:text-slate-700 hover:underline" title="أرشفة هذه المهمة">🗂 أرشفة</button>
         </form>
         {% endif %}
       </div>
       {% else %}
-      <div class="text-xs text-slate-400 text-center py-4">لا مهام</div>
+      <div class="tk-empty text-xs text-slate-500 text-center py-4">لا مهام</div>
       {% endfor %}
     </div>
   </div>
   {% endfor %}
 </div>
+{% endif %}{# MARSOUD-TASKS-P39 end of board #}
+{% if view_mode == 'list' %}
+{# MARSOUD-TASKS-P39 - flat list: sortable columns + status change in place #}
+{% set _pr = priorities|list %}
+<div class="text-xs text-slate-500 mb-2">{{ flat_tasks|length }} مهمة</div>
+<div class="card" style="overflow-x:auto;padding:0">
+<table class="data-table text-sm tk-list" id="tk-list">
+  <thead>
+    <tr>
+      <th>المهمة</th><th>الحالة</th><th>الأولوية</th><th>الموعد</th><th>المسؤول</th><th>المشروع</th><th>أُنشئت</th>
+    </tr>
+  </thead>
+  <tbody>
+  {% for t in flat_tasks %}
+    {% set names = t.all_assignees %}
+    {% set _who = (names[0].full_name ~ (" +" ~ (names|length - 1) if names|length > 1 else "")) if names else "—" %}
+    <tr class="{% if t.status.name == 'DONE' %}tk-done{% endif %}">
+      <td data-v="{{ t.title }}" {% if t.is_overdue %}style="border-inline-start:4px solid #fb7185"{% endif %}>
+        <a href="{{ url_for('tasks.detail', task_id=t.id, return_to=request.full_path) }}" class="font-semibold text-navy-900 hover:text-brand-600">{{ t.title }}</a>
+      </td>
+      <td data-v="{{ kanban.index(t.status) }}">
+        {% if has_permission('tasks.manage') %}
+        <select class="select text-xs py-1 tk-lst-status" data-url="{{ url_for('tasks.status', task_id=t.id) }}" data-prev="{{ t.status.name }}">
+          {% for st in kanban %}<option value="{{ st.name }}" {% if st == t.status %}selected{% endif %}>{{ st.label_ar }}</option>{% endfor %}
+        </select>
+        {% else %}
+        <span class="badge {{ t.status.badge_class }} text-[10px]">{{ t.status.label_ar }}</span>
+        {% endif %}
+      </td>
+      <td data-v="{{ _pr.index(t.priority) }}"><span class="badge {{ t.priority.badge_class }} text-[10px]">{{ t.priority.label_ar }}</span></td>
+      <td data-v="{{ t.deadline.isoformat() if t.deadline else '9999-12-31' }}" class="font-mono text-xs">
+        {% if t.deadline %}
+          {% if t.is_overdue %}<span class="badge badge-overdue text-[10px]">⚠ {{ t.deadline.isoformat() }}</span>
+          {% elif t.deadline_soon %}<span class="badge badge-partial text-[10px]">⏰ {{ t.deadline.isoformat() }}</span>
+          {% else %}{{ t.deadline.isoformat() }}{% endif %}
+        {% else %}—{% endif %}
+      </td>
+      <td data-v="{{ _who }}" class="text-xs">{{ _who }}</td>
+      <td data-v="{{ t.project.name if t.project else 'مهمة مستقلة' }}" class="text-xs text-slate-500">{{ t.project.name if t.project else 'مستقلة' }}</td>
+      <td data-v="{{ t.created_at.isoformat() }}" class="text-xs text-slate-500" title="{{ t.created_at | company_dt('%Y-%m-%d %H:%M') }}">{{ t.created_at | relative_date }}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="7" class="text-center text-slate-500 py-6">لا توجد مهام</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+<style>.tk-toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:80;background:#1e293b;color:#fff;font-size:13px;padding:9px 16px;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.2);max-width:90vw}.tk-toast.err{background:#b91c1c}</style>
+<script>
+(function(){
+  var tbl=document.getElementById('tk-list'); if(!tbl){return;}
+  function toast(msg,err){
+    var t=document.createElement('div'); t.className='tk-toast'+(err?' err':''); t.textContent=msg;
+    document.body.appendChild(t); setTimeout(function(){t.remove();},3500);
+  }
+  function token(){
+    var m=document.querySelector('meta[name="csrf-token"]'); if(m){return m.content;}
+    var i=document.querySelector('input[name="csrf_token"]'); return i?i.value:'';
+  }
+  var ths=tbl.querySelectorAll('thead th'), dir={};
+  ths.forEach(function(th,idx){
+    th.addEventListener('click',function(){
+      var asc=!(dir[idx]===true); dir={}; dir[idx]=asc;
+      ths.forEach(function(x){x.classList.remove('asc','desc');}); th.classList.add(asc?'asc':'desc');
+      var body=tbl.tBodies[0], rows=Array.prototype.slice.call(body.rows).filter(function(r){return r.cells.length>1;});
+      rows.sort(function(a,b){
+        var x=a.cells[idx].getAttribute('data-v')||'', y=b.cells[idx].getAttribute('data-v')||'';
+        var c=x.localeCompare(y,'ar',{numeric:true}); return asc?c:-c;
+      });
+      rows.forEach(function(r){body.appendChild(r);});
+    });
+  });
+  tbl.addEventListener('change',function(e){
+    var s=e.target.closest&&e.target.closest('.tk-lst-status'); if(!s){return;}
+    var to=s.value, prev=s.dataset.prev, tr=s.closest('tr');
+    var fd=new FormData(); fd.append('new_status',to);
+    var h={'X-Requested-With':'fetch'}; var t=token(); if(t){h['X-CSRFToken']=t; fd.append('csrf_token',t);}
+    s.disabled=true;
+    fetch(s.dataset.url,{method:'POST',headers:h,body:fd,credentials:'same-origin'})
+    .then(function(r){return r.json().catch(function(){return {ok:false,error:'تعذر الحفظ'};});})
+    .then(function(j){
+      if(!j.ok){throw new Error(j.error||'تعذر الحفظ');}
+      s.dataset.prev=to; tr.classList.toggle('tk-done',to==='DONE');
+      var cell=s.closest('td'); if(cell){cell.setAttribute('data-v',String(s.selectedIndex));}
+      toast('تم تحديث الحالة إلى: '+(j.label||to));
+    })
+    .catch(function(err){s.value=prev; toast(err.message||'تعذر الحفظ',true);})
+    .then(function(){s.disabled=false;});
+  });
+})();
+</script>
+{% endif %}
+{% if view_mode == 'calendar' %}
+{# MARSOUD-TASKS-P44 - month calendar of task deadlines #}
+<style>
+.tkc-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.tkc-title{font-weight:700;font-size:15px;color:#0f172a;min-width:110px}
+.tkc-btn{border:1px solid #cbd5e1;background:#fff;border-radius:8px;padding:3px 12px;font-size:12px;color:#334155;cursor:pointer}
+.tkc-btn:hover{border-color:#10b981;color:#047857}
+.tkc-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.tkc-dow div{text-align:center;font-size:11px;color:#64748b;padding:4px 0}
+.tkc-cell{min-height:96px;border:1px solid #e2e8f0;border-radius:8px;padding:4px;background:#fff;cursor:pointer;overflow:hidden}
+.tkc-cell.out{background:#f8fafc;opacity:.55}
+.tkc-cell.today{border-color:#10b981;box-shadow:inset 0 0 0 1px #10b981}
+.tkc-cell.sel{background:#ecfdf5}
+.tkc-num{font-size:11px;color:#475569;font-weight:700}
+.tkc-chip{display:block;font-size:11px;line-height:1.35;padding:2px 5px;margin-top:3px;border-radius:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-decoration:none;background:#e2e8f0;color:#1e293b}
+.tkc-chip.s-IN_PROGRESS{background:#dbeafe;color:#1e40af}
+.tkc-chip.s-REVIEW{background:#fef3c7;color:#92400e}
+.tkc-chip.s-BLOCKED{background:#f3e8ff;color:#6b21a8}
+.tkc-chip.s-DONE{background:#d1fae5;color:#065f46;opacity:.75;text-decoration:line-through}
+.tkc-chip.late{background:#fee2e2;color:#991b1b}
+.tkc-more{font-size:10px;color:#059669;background:none;border:0;padding:0;margin-top:2px;cursor:pointer}
+.tkc-n{display:none}
+.tkc-day{margin-top:12px;border-top:1px solid #e2e8f0;padding-top:10px}
+.tkc-day h4{font-size:13px;font-weight:700;margin-bottom:6px;color:#0f172a}
+.tkc-row{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:8px;background:#f8fafc;margin-bottom:4px;font-size:13px}
+.tkc-row a{font-weight:600;color:#0f172a;flex:1;min-width:0}
+.tkc-row small{color:#64748b;white-space:nowrap}
+.tkc-row.late{background:#fff1f2}
+@media (max-width:639px){
+  .tkc-cell{min-height:56px;padding:3px}
+  .tkc-chip,.tkc-more{display:none}
+  .tkc-n{display:inline-block;margin-top:4px;font-size:10px;background:#059669;color:#fff;border-radius:99px;padding:0 7px}
+}
+</style>
+<div class="card" id="tkc" style="padding:12px">
+  <div class="tkc-head">
+    <button type="button" class="tkc-btn" id="tkc-prev">السابق</button>
+    <button type="button" class="tkc-btn" id="tkc-next">التالي</button>
+    <button type="button" class="tkc-btn" id="tkc-today">اليوم</button>
+    <b class="tkc-title" id="tkc-title"></b>
+    <span class="text-xs text-slate-500" id="tkc-nodate">{% set _nd = flat_tasks|rejectattr('deadline')|list|length %}{% if _nd %}{{ _nd }} مهمة بدون موعد (غير ظاهرة في التقويم){% endif %}</span>
+  </div>
+  <div class="tkc-grid tkc-dow" id="tkc-dow"></div>
+  <div class="tkc-grid" id="tkc-cells"></div>
+  <div class="tkc-day" id="tkc-day" hidden></div>
+</div>
+<script>
+(function(){
+  var T=[{% for t in flat_tasks %}{% if t.deadline %}{id:{{ t.id }},t:{{ t.title|tojson }},d:"{{ t.deadline.isoformat() }}",s:"{{ t.status.name }}",sl:{{ t.status.label_ar|tojson }},p:{{ t.priority.label_ar|tojson }},o:{{ 'true' if t.is_overdue else 'false' }},u:{{ url_for('tasks.detail', task_id=t.id, return_to=request.full_path)|tojson }}},{% endif %}{% endfor %}];
+  var MON=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+  var DOW=['السبت','الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة'];
+  var by={}; T.forEach(function(t){(by[t.d]=by[t.d]||[]).push(t);});
+  function pad(n){return (n<10?'0':'')+n;}
+  function key(y,m,d){return y+'-'+pad(m+1)+'-'+pad(d);}
+  var now=new Date(), Y=now.getFullYear(), M=now.getMonth(), sel=null;
+  var todayKey=key(now.getFullYear(),now.getMonth(),now.getDate());
+  var title=document.getElementById('tkc-title'), cells=document.getElementById('tkc-cells'),
+      panel=document.getElementById('tkc-day'), dow=document.getElementById('tkc-dow');
+  DOW.forEach(function(n){var d=document.createElement('div'); d.textContent=n; dow.appendChild(d);});
+  function el(tag,cls,txt){var e=document.createElement(tag); if(cls){e.className=cls;} if(txt!==undefined){e.textContent=txt;} return e;}
+  function render(){
+    title.textContent=MON[M]+' '+Y;
+    cells.textContent='';
+    var lead=(new Date(Y,M,1).getDay()+1)%7, dim=new Date(Y,M+1,0).getDate();
+    var total=Math.ceil((lead+dim)/7)*7;
+    for(var i=0;i<total;i++){
+      var dt=new Date(Y,M,1-lead+i), k=key(dt.getFullYear(),dt.getMonth(),dt.getDate()), items=by[k]||[];
+      var c=el('div','tkc-cell'+(dt.getMonth()!==M?' out':'')+(k===todayKey?' today':'')+(k===sel?' sel':'')); c.setAttribute('data-k',k);
+      c.appendChild(el('span','tkc-num',String(dt.getDate())));
+      items.slice(0,3).forEach(function(t){
+        var a=el('a','tkc-chip s-'+t.s+((t.o&&t.s!=='DONE')?' late':''),t.t); a.href=t.u; a.title=t.t+' - '+t.sl; c.appendChild(a);
+      });
+      if(items.length>3){var m=el('button','tkc-more','+'+(items.length-3)+' أخرى'); m.type='button'; c.appendChild(m);}
+      if(items.length){c.appendChild(document.createElement('br')); c.appendChild(el('span','tkc-n',String(items.length)));}
+      cells.appendChild(c);
+    }
+  }
+  function showDay(k){
+    sel=k; render(); panel.textContent=''; panel.hidden=false;
+    var items=by[k]||[], p=k.split('-');
+    panel.appendChild(el('h4','','مهام يوم '+parseInt(p[2],10)+' '+MON[parseInt(p[1],10)-1]+' '+p[0]+' ('+items.length+')'));
+    if(!items.length){panel.appendChild(el('div','text-xs text-slate-500','لا توجد مهام في هذا اليوم'));return;}
+    items.forEach(function(t){
+      var r=el('div','tkc-row'+((t.o&&t.s!=='DONE')?' late':'')); var a=el('a','',t.t); a.href=t.u; r.appendChild(a);
+      r.appendChild(el('small','',t.sl+' · '+t.p)); panel.appendChild(r);
+    });
+  }
+  cells.addEventListener('click',function(e){
+    if(e.target.closest&&e.target.closest('a')){return;}
+    var c=e.target.closest&&e.target.closest('.tkc-cell'); if(c){showDay(c.getAttribute('data-k'));}
+  });
+  document.getElementById('tkc-prev').addEventListener('click',function(){M--; if(M<0){M=11;Y--;} render();});
+  document.getElementById('tkc-next').addEventListener('click',function(){M++; if(M>11){M=0;Y++;} render();});
+  document.getElementById('tkc-today').addEventListener('click',function(){Y=now.getFullYear(); M=now.getMonth(); showDay(todayKey);});
+  render();
+})();
+</script>
+{% endif %}
+{% endif %}{# MARSOUD-TASK-SCOPE-01 — close employee_cards-vs-Kanban branch #}
 {% endblock %}

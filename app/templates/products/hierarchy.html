@@ -1,0 +1,239 @@
+{% extends "base.html" %}
+{% block page_title %}تصنيف المنتجات{% endblock %}
+{% block content %}
+
+<div class="mb-4">
+  <a href="{{ url_for('products.index') }}" class="text-sm text-brand-600 hover:underline">← كل المنتجات</a>
+</div>
+
+<div class="card p-6 mb-4">
+  <h2 class="text-xl font-bold text-navy-900 mb-2">🧬 تصنيف المنتجات</h2>
+  <p class="text-sm text-slate-500">
+    مجموعة (مثال: "المشروبات") تحتها فئات (مثال: "ساخنة"، "باردة") — والمنتج تحت فئة معينة.
+  </p>
+</div>
+
+{# Add-group form #}
+<div class="card p-6 mb-4">
+  <h3 class="font-bold text-navy-900 mb-3">+ مجموعة جديدة</h3>
+  <form method="POST" action="{{ url_for('products.group_create') }}" class="flex gap-2">
+    <input type="text" name="name" placeholder="اسم المجموعة" required class="input flex-1">
+    <button type="submit" class="btn-primary">إضافة</button>
+  </form>
+</div>
+
+<div class="card p-4 mb-4"><input type="search" id="hg-q" class="input text-sm w-full" placeholder="ابحث في المجموعات والفئات…" aria-label="بحث في المجموعات والفئات" autocomplete="off"><div id="hg-none" style="display:none;margin-top:.6rem;color:#64748b;font-size:.875rem">مفيش نتايج مطابقة.</div></div>
+{% for g_row in groups %}
+<div class="card p-6 mb-4 border-slate-200" data-hg-group>
+  <div class="mb-3 pb-3 border-b border-slate-100">
+    <div class="flex items-center justify-between">
+      <form method="POST" action="{{ url_for('products.group_edit', group_id=g_row.id) }}" class="flex items-center gap-2 flex-1">
+        <span class="text-2xl">📁</span>
+        <input type="text" name="name" value="{{ g_row.name }}" class="input text-lg font-bold text-navy-900 flex-1 max-w-xs">
+        <button type="submit" class="text-xs text-brand-600 hover:underline">💾 حفظ</button>
+      </form>
+      <form method="POST" action="{{ url_for('products.group_delete', group_id=g_row.id) }}"
+            onsubmit="return confirm('حذف المجموعة {{ g_row.name|e }}؟');">
+        <button type="submit" class="text-xs text-rose-600 hover:underline">🗑 حذف</button>
+      </form>
+    </div>
+    {# MARSOUD-CATEGORY-VISIBILITY-01 pt 2 — the decision lives here. Every
+       category below inherits it unless it overrides. Saves on change: no
+       💾 to forget, and losing a visibility change by navigating away would
+       be a bad trade for a setting that hides products from the cashier. #}
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-1 mt-3 pr-9">
+      <span class="text-xs text-slate-500">تظهر في:</span>
+      {% for key, col, label, icon in vis_modules %}
+      <label class="inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer select-none"
+             title="تظهر منتجات هذه المجموعة في {{ label }} — وترثها الفئات تحتها">
+        <input type="checkbox" name="{{ col }}" value="1"
+               {% if g_row|attr(col) %}checked{% endif %}
+               data-vis-level="group" data-vis-id="{{ g_row.id }}"
+               data-vis-module="{{ key }}"
+               class="rounded border-slate-300">
+        <span>{{ icon }} {{ label }}</span>
+      </label>
+      {% endfor %}
+      <span class="vis-saved text-xs text-emerald-600 opacity-0 transition-opacity">✓ تم الحفظ</span>
+    </div>
+  </div>
+
+  <div class="pl-8 space-y-2 mb-3">
+    {% for cat in g_row.categories %}
+    {# MARSOUD-CATEGORY-VISIBILITY-01 — the four switches sit on a second
+       line INSIDE the edit form, so the row's single 💾 saves the name and
+       the visibility together. The delete form stays a sibling: forms
+       cannot nest. #}
+    <div class="flex items-start gap-2 py-2 border-b border-slate-50" data-hg-cat>
+      <form method="POST" action="{{ url_for('products.category_edit', cat_id=cat.id) }}" class="flex-1 min-w-0">
+        <div class="flex items-center gap-2">
+          <span>📎</span>
+          <input type="text" name="name" value="{{ cat.name }}" class="input text-sm flex-1 max-w-md">
+          <button type="submit" class="text-xs text-brand-600 hover:underline">💾</button>
+          <div class="text-xs text-slate-500 whitespace-nowrap">{{ counts.get(cat.id, 0) }} منتج</div>
+        </div>
+        {# pt 2 — each module is a tri-state. «وراثة» shows what it resolves
+           to, so the effective answer is on screen without opening the
+           group. Saves on change, like the group above. #}
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 mt-2 pr-7">
+          <span class="text-xs text-slate-500">تظهر في:</span>
+          {% for key, col, label, icon in vis_modules %}
+          {% set own = cat|attr(col) %}
+          {% set resolved = effective[cat.id][key][0] %}
+          <span class="inline-flex items-center gap-1 text-xs text-slate-600"
+                title="{{ label }}">
+            <span>{{ icon }}</span>
+            <select name="{{ col }}"
+                    data-vis-level="category" data-vis-id="{{ cat.id }}"
+                    data-vis-module="{{ key }}"
+                    data-vis-group="{{ g_row.id }}"
+                    class="select text-xs py-0.5 px-1 w-auto">
+              <option value="inherit" {% if own is none %}selected{% endif %}
+                      data-inherit-label>وراثة ({{ 'ظاهرة' if resolved else 'مخفية' }})</option>
+              <option value="1" {% if own is sameas true %}selected{% endif %}>تظهر</option>
+              <option value="0" {% if own is sameas false %}selected{% endif %}>مخفية</option>
+            </select>
+          </span>
+          {% endfor %}
+          <span class="vis-saved text-xs text-emerald-600 opacity-0 transition-opacity">✓ تم الحفظ</span>
+        </div>
+      </form>
+      <form method="POST" action="{{ url_for('products.category_delete', cat_id=cat.id) }}"
+            onsubmit="return confirm('حذف الفئة {{ cat.name|e }}؟');" class="pt-1">
+        <button type="submit" class="text-xs text-rose-600 hover:underline">🗑</button>
+      </form>
+    </div>
+    {% else %}
+    <div class="text-xs text-slate-500 py-2">لا توجد فئات — أضف واحدة.</div>
+    {% endfor %}
+  </div>
+
+  <form method="POST" action="{{ url_for('products.category_create') }}" class="pt-2">
+    <input type="hidden" name="group_id" value="{{ g_row.id }}">
+    <div class="flex gap-2">
+      <input type="text" name="name" placeholder="+ فئة جديدة تحت {{ g_row.name }}" required class="input text-sm flex-1">
+      <button type="submit" class="btn-secondary text-sm">إضافة فئة</button>
+    </div>
+    {# A new category inherits everything — the group already carries the
+       decision, so there is nothing to choose here. Override it afterwards
+       on the row if you need to. #}
+    <p class="text-xs text-slate-500 mt-2">
+      الفئة الجديدة هترث ظهورها من «{{ g_row.name }}» — تقدر تعمل أوفررايد بعد الإنشاء.
+    </p>
+  </form>
+</div>
+{% else %}
+<div class="card p-6 text-center text-slate-500">
+  لا توجد مجموعات بعد — أضف واحدة من الفورم أعلاه.
+</div>
+{% endfor %}
+
+<script>
+// MARSOUD-CATEGORY-VISIBILITY-01 pt 2 — one control, one save.
+//
+// These sit inside the row's edit form so a non-JS submit still works, but
+// with JS they never wait for 💾: a visibility change silently lost by
+// navigating away would be a bad trade for a setting that hides products
+// from the cashier.
+(function () {
+  var URL = "{{ url_for('products.hierarchy_visibility') }}";
+
+  function flash(el) {
+    var box = el.closest('div').querySelector('.vis-saved');
+    if (!box) return;
+    box.textContent = '✓ تم الحفظ';
+    box.className = 'vis-saved text-xs text-emerald-600 transition-opacity';
+    setTimeout(function () { box.style.opacity = '0'; }, 1600);
+    box.style.opacity = '1';
+  }
+
+  function fail(el, msg) {
+    var box = el.closest('div').querySelector('.vis-saved');
+    if (!box) return;
+    box.textContent = '✕ ' + (msg || 'لم يتم الحفظ');
+    box.className = 'vis-saved text-xs text-rose-600';
+    box.style.opacity = '1';
+  }
+
+  // A category inheriting from this group must re-label itself when the
+  // group flips, otherwise «وراثة (ظاهرة)» keeps claiming the old answer.
+  function relabel(groupId, module, byCategory) {
+    document.querySelectorAll(
+      'select[data-vis-level="category"][data-vis-group="' + groupId +
+      '"][data-vis-module="' + module + '"]').forEach(function (sel) {
+        var resolved = byCategory[sel.getAttribute('data-vis-id')];
+        if (resolved === undefined) return;
+        var opt = sel.querySelector('option[data-inherit-label]');
+        if (opt) opt.textContent = 'وراثة (' + (resolved ? 'ظاهرة' : 'مخفية') + ')';
+      });
+  }
+
+  function save(el, value) {
+    var level = el.getAttribute('data-vis-level');
+    var payload = {
+      level: level,
+      id: parseInt(el.getAttribute('data-vis-id'), 10),
+      module: el.getAttribute('data-vis-module'),
+      value: value,
+    };
+    fetch(URL, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload),
+    }).then(function (r) {
+      if (!r.ok) throw new Error(r.status === 403 ? 'ليس لديك صلاحية' : 'خطأ');
+      return r.json();
+    }).then(function (data) {
+      flash(el);
+      if (level === 'group') {
+        relabel(payload.id, payload.module, data.categories || {});
+      }
+    }).catch(function (e) {
+      // Put the control back where it was: a stale UI claiming a state the
+      // server never accepted is worse than no auto-save at all.
+      if (el.type === 'checkbox') el.checked = !el.checked;
+      fail(el, e.message);
+    });
+  }
+
+  document.querySelectorAll('[data-vis-level]').forEach(function (el) {
+    el.addEventListener('change', function () {
+      if (el.type === 'checkbox') {
+        save(el, el.checked);
+      } else {
+        var v = el.value;
+        save(el, v === 'inherit' ? null : v === '1');
+      }
+    });
+  });
+})();
+</script>
+{# MARSOUD-LISTKIT-P85 #}
+<script>
+(function () {
+  var q = document.getElementById('hg-q'); if (!q) return;
+  var none = document.getElementById('hg-none');
+  function norm(s) {
+    return (s || '').toLowerCase().replace(/[ً-ْـ]/g, '').replace(/[أإآ]/g, 'ا')
+      .replace(/ة/g, 'ه').replace(/ى/g, 'ي');
+  }
+  function names(root) {
+    var out = []; [].slice.call(root.querySelectorAll('input[type="text"][name="name"]')).forEach(function (i) { out.push(i.value); });
+    return norm(out.join(' '));
+  }
+  var groups = [].slice.call(document.querySelectorAll('[data-hg-group]'));
+  q.addEventListener('input', function () {
+    var v = norm(q.value.trim()), shown = 0;
+    groups.forEach(function (g) {
+      var cats = [].slice.call(g.querySelectorAll('[data-hg-cat]'));
+      if (!v) { g.style.display = ''; cats.forEach(function (c) { c.style.display = ''; }); shown++; return; }
+      var gname = norm((g.querySelector('input[type="text"][name="name"]') || {}).value);
+      var gm = gname.indexOf(v) !== -1, any = false;
+      cats.forEach(function (c) { var m = gm || names(c).indexOf(v) !== -1; c.style.display = m ? '' : 'none'; if (m) any = true; });
+      var ok = gm || any; g.style.display = ok ? '' : 'none'; if (ok) shown++;
+    });
+    none.style.display = (v && !shown) ? 'block' : 'none';
+  });
+})();
+</script>
+{% endblock %}

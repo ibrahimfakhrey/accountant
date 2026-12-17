@@ -2,26 +2,101 @@
 {% block page_title %}إدارة الشركات{% endblock %}
 {% block content %}
 
-<div class="card p-4 mb-4 flex items-end gap-3">
+<div class="card p-4 mb-4 flex items-end gap-3 flex-wrap">
   <form method="GET" class="flex items-end gap-3 flex-grow">
     <div class="flex-grow">
       <label class="block text-xs text-ink-200 mb-1">بحث باسم الشركة</label>
       <input type="text" name="q" value="{{ q }}" class="input" placeholder="اكتب اسم الشركة...">
     </div>
+    {% if show_unverified %}
+      <input type="hidden" name="show_unverified" value="1">
+    {% endif %}
     <button type="submit" class="btn btn-primary">بحث</button>
   </form>
+  {# MARSOUD-COMPANIES-BULK-DELETE — always-visible link to
+     the sibling page listing every soft-deleted company. #}
+  <a href="{{ url_for('superadmin.companies_deleted') }}"
+     class="btn btn-secondary text-sm whitespace-nowrap"
+     title="الشركات المحذوفة مؤقتاً">
+    🗑️ الشركات المحذوفة
+  </a>
 </div>
+
+{# ── MARSOUD-COMPANIES-BULK-DELETE (2026-08-12) —
+   bulk-select toolbar. The `form` attribute on each
+   checkbox associates it with the standalone
+   #bulk-soft-form below, so we don't have to wrap the
+   entire <table> in a <form> (which would nest with the
+   5 per-row action forms and break them). #}
+<form id="bulk-soft-form" method="POST"
+      action="{{ url_for('superadmin.companies_bulk_soft_delete') }}"
+      onsubmit="return window.__confirmBulkSoft();">
+  <div id="bulk-toolbar"
+       class="card p-3 mb-4 hidden items-center gap-3
+              bg-amber-50 border-amber-200"
+       style="display: none;">
+    <span class="text-sm font-semibold text-slate-800">
+      <span id="bulk-count">0</span> شركة محددة
+    </span>
+    <input type="text" name="reason" class="input text-sm flex-grow"
+           placeholder="سبب الحذف (اختياري — يظهر في سجل التدقيق)">
+    <button type="submit" class="btn-danger text-sm">
+      🗑️ حذف مؤقت للمحدد
+    </button>
+    <button type="button" class="btn-secondary text-sm"
+            onclick="window.__clearBulkSelection();">
+      إلغاء التحديد
+    </button>
+  </div>
+</form>{# NB: this form has NO body other than hidden checkboxes
+        associated via form="bulk-soft-form" below. Kept
+        outside the table so nested-form parsing bugs stay
+        out of scope. #}
+
+{# MARSOUD-BOT-PROTECTION-01 (Abdelhamid 2026-07-24) — hide
+   unverified-owner companies by default so bot signups don't
+   clutter the list. #}
+{% if unverified_count > 0 or show_unverified %}
+<div class="card p-3 mb-4 text-sm flex items-center justify-between
+            {% if show_unverified %}bg-amber-50 border border-amber-200{% else %}bg-slate-50{% endif %}">
+  <div>
+    {% if show_unverified %}
+      👁️ يعرض <b>كل الشركات</b> بما فيها {{ unverified_count }} شركة لم يتم تفعيل بريدها.
+    {% else %}
+      🙈 تم إخفاء <b>{{ unverified_count }}</b> شركة لم يفعّل مالكها البريد
+      (تسجيل تلقائي محتمل من بوت).
+    {% endif %}
+  </div>
+  <a href="{{ url_for('superadmin.companies',
+                        q=q,
+                        show_unverified='' if show_unverified else '1') }}"
+     class="text-brand-600 hover:underline text-xs">
+    {% if show_unverified %}إخفاء غير المفعّل{% else %}عرض غير المفعّل →{% endif %}
+  </a>
+</div>
+{% endif %}
 
 <div class="card p-0 overflow-hidden">
 <table class="data-table">
   <thead>
     <tr>
+      <th style="width:36px">
+        <input type="checkbox" id="bulk-select-all"
+               title="تحديد الكل"
+               onclick="window.__toggleAllBulkChecks(this);">
+      </th>
       <th>الشركة</th>
-      <th>تاريخ الإنشاء</th>
+      {# MARSOUD-TKT-ADMIN-OWNER-COL (2026-08-31) — clickable owner
+         column between company + created-at. Data source: r.owner
+         (a User row) provided by companies_with_stats(). Empty row
+         renders '—' — that only happens for orphan companies with
+         no user_companies row of role=owner (very rare). #}
+      <th>المالك</th>
+      <th><a href="{{ url_for('superadmin.companies', q=q, sort='created_asc') }}" class="text-slate-700 hover:underline">تاريخ الإنشاء ↑</a> / <a href="{{ url_for('superadmin.companies', q=q, sort='created_desc') }}" class="text-slate-700 hover:underline">↓</a></th>
       <th>المستخدمون</th>
       <th>القيود</th>
       <th>الفواتير</th>
-      <th>آخر نشاط</th>
+      <th><a href="{{ url_for('superadmin.companies', q=q, sort='activity') }}" class="text-slate-700 hover:underline">آخر نشاط ↓</a></th>
       <th>الحالة</th>
       <th>الإجراءات</th>
     </tr>
@@ -30,21 +105,72 @@
     {% for r in rows %}
     <tr>
       <td>
-        <a href="{{ url_for('superadmin.company_detail', company_id=r.company.id) }}"
-           class="text-white font-semibold hover:underline">{{ r.company.name }}</a>
-        <div class="text-xs text-ink-200">{{ r.company.base_currency }} · ضريبة {{ r.company.vat_rate }}%</div>
+        {# form="bulk-soft-form" associates this checkbox with
+           the standalone form above; the checkbox lives inside
+           <table> here but its value ships with the bulk POST. #}
+        <input type="checkbox" name="company_id" value="{{ r.company.id }}"
+               form="bulk-soft-form"
+               class="js-bulk-check"
+               onchange="window.__refreshBulkToolbar();">
       </td>
-      <td class="font-mono text-xs">{{ r.company.created_at.strftime('%Y-%m-%d') if r.company.created_at else '—' }}</td>
+      <td>
+        <a href="{{ url_for('superadmin.company_detail', company_id=r.company.id) }}"
+           class="text-slate-900 font-semibold hover:underline">{{ r.company.name }}</a>
+        <div class="text-xs text-ink-200">{{ r.company.base_currency|currency_ar }} · ضريبة {{ r.company.vat_rate }}%</div>
+      </td>
+      {# MARSOUD-TKT-ADMIN-OWNER-COL — owner name linked to
+         /admin/users/<id>. Fallback ladder: owner → admin → any user.
+         `owner_role` badge shows on fallback rows so it's obvious
+         which are the real owners vs. auto-picked contacts. Only
+         truly orphan companies (zero users) show a bare em-dash. #}
+      <td>
+        {% if r.owner %}
+          <a href="{{ url_for('superadmin.user_detail', user_id=r.owner.id) }}"
+             class="text-slate-900 font-semibold hover:underline">{{ r.owner.full_name or r.owner.email }}</a>
+          {% if r.owner_role == 'admin' %}
+            <span class="badge badge-neutral text-xs mr-1" title="لا يوجد مالك — تم اختيار أول admin">أدمن (بديل)</span>
+          {% elif r.owner_role == 'member' %}
+            <span class="badge badge-neutral text-xs mr-1" title="لا يوجد مالك أو admin — تم اختيار أول عضو">عضو (بديل)</span>
+          {% endif %}
+          {% if r.owner.full_name and r.owner.email %}
+            <div class="text-xs text-ink-200 font-mono" dir="ltr">{{ r.owner.email }}</div>
+          {% endif %}
+        {% else %}
+          <span class="text-ink-200">—</span>
+        {% endif %}
+      </td>
+      <td class="font-mono text-xs">{{ r.company.created_at | company_dt('%Y-%m-%d') if r.company.created_at else '—' }}</td>
       <td>{{ r.users }}</td>
       <td>{{ r.journals }}</td>
       <td>{{ r.invoices }}</td>
-      <td class="font-mono text-xs">{{ r.last_activity.strftime('%Y-%m-%d %H:%M') if r.last_activity else '—' }}</td>
+      <td class="font-mono text-xs">{{ r.last_activity | company_dt('%Y-%m-%d %H:%M') if r.last_activity else '—' }}</td>
       <td>
+        {# MARSOUD-PLAN-SSOT — was `r.company.plan or 'FREE'` reading the
+           legacy String column. Now reads from plan_snapshot so the
+           label + status badge match the Active Subscription
+           everywhere (Company / Settings / Super Admin / API). #}
+        {% set ps = plan_snapshot(r.company) %}
+        <div class="flex items-center gap-1 flex-wrap">
+          <span class="badge badge-neutral">
+            {{ ps.plan_name_ar or 'بلا باقة' }}
+          </span>
+          <span class="badge {{ ps.status_badge_class }}">
+            {{ ps.status_label_ar }}
+          </span>
+          {% if ps.is_trial and ps.trial_ends_at %}
+          <span class="text-xs text-ink-200 font-mono mr-1">
+            حتى {{ ps.trial_ends_at | company_dt('%Y-%m-%d') }}
+          </span>
+          {% elif ps.status == 'warning' and ps.warning_days_left is not none %}
+          <span class="text-xs text-amber-300 mr-1">
+            متبقّي {{ ps.warning_days_left }} يوم
+          </span>
+          {% endif %}
+        </div>
         {% set s = r.company.status or 'ACTIVE' %}
-        {% if s == 'ACTIVE' %}<span class="badge badge-ok">نشطة</span>
-        {% elif s == 'TRIAL' %}<span class="badge" style="background:rgba(245,158,11,0.18);color:#FCD34D;">تجريبية</span>
-        {% else %}<span class="badge badge-bad">موقوفة</span>{% endif %}
-        <span class="badge badge-neutral mr-1">{{ r.company.plan or 'FREE' }}</span>
+        {% if s == 'SUSPENDED' %}
+        <span class="badge badge-bad mt-1">موقوفة</span>
+        {% endif %}
       </td>
       <td>
         <div class="flex items-center gap-2">
@@ -67,10 +193,48 @@
       </td>
     </tr>
     {% else %}
-    <tr><td colspan="8" class="text-center text-ink-200 py-6">لا توجد شركات.</td></tr>
+    <tr><td colspan="10" class="text-center text-ink-200 py-6">لا توجد شركات.</td></tr>
     {% endfor %}
   </tbody>
 </table>
 </div>
+
+{# ── MARSOUD-COMPANIES-BULK-DELETE — toolbar JS wiring ─── #}
+<script>
+(function() {
+  function checkedBoxes() {
+    return Array.from(document.querySelectorAll('.js-bulk-check'))
+      .filter(cb => cb.checked);
+  }
+  window.__refreshBulkToolbar = function () {
+    var n = checkedBoxes().length;
+    var bar = document.getElementById('bulk-toolbar');
+    var counter = document.getElementById('bulk-count');
+    if (counter) counter.textContent = n;
+    if (bar) {
+      bar.style.display = n > 0 ? 'flex' : 'none';
+    }
+  };
+  window.__toggleAllBulkChecks = function (master) {
+    document.querySelectorAll('.js-bulk-check').forEach(function (cb) {
+      cb.checked = master.checked;
+    });
+    window.__refreshBulkToolbar();
+  };
+  window.__clearBulkSelection = function () {
+    document.querySelectorAll('.js-bulk-check').forEach(function (cb) {
+      cb.checked = false;
+    });
+    var master = document.getElementById('bulk-select-all');
+    if (master) master.checked = false;
+    window.__refreshBulkToolbar();
+  };
+  window.__confirmBulkSoft = function () {
+    var n = checkedBoxes().length;
+    if (n === 0) { alert('لم يتم تحديد أي شركة'); return false; }
+    return confirm('متأكد إنك عايز تعمل soft delete لـ ' + n + ' شركة؟');
+  };
+})();
+</script>
 
 {% endblock %}

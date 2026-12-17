@@ -21,7 +21,7 @@ from app.models import (
 from app.models.user import user_companies
 from app.services.crm import change_project_status, CRMError
 from app.services.permissions import (
-    require_permission, get_user_role,
+    require_permission, get_user_role, has_permission,
 )
 
 bp = Blueprint("projects", __name__)
@@ -35,6 +35,11 @@ def _role():
 
 
 def _can_view_all_projects():
+    """MARSOUD-PERM-FIX (PM scope) — permission-based. Custom roles that
+    grant projects.view_all see every project; legacy owner/admin still
+    pass via the role-name fallback for the first-boot window."""
+    if has_permission("projects.view_all"):
+        return True
     return _role() in FULL_VISIBILITY
 
 
@@ -47,26 +52,55 @@ def _company_users():
 
 
 def _project_managers():
+    """MARSOUD-PM-DROPDOWN-FIX (Abdelhamid 2026-07-11) — the "Project
+    Manager" picker used to filter by role name only, which meant
+    that granting a custom role all the same permissions as
+    project_manager still didn't unlock the dropdown. Rofida's ticket:
+    "I gave her the same permissions as PM but she still doesn't show —
+    she only shows when I make her a Project Manager role explicitly."
+
+    Fix: enumerate every company member and keep whoever actually
+    has `projects.manage`. This honours DB-backed permissions on
+    custom cloned roles, not just the built-in role name."""
     cid = g.active_company.id
+    company = g.active_company
     rows = db.session.execute(
-        user_companies.select().where(
-            (user_companies.c.company_id == cid) &
-            (user_companies.c.role.in_(["project_manager", "admin", "owner"]))
-        )
+        user_companies.select().where(user_companies.c.company_id == cid)
     ).fetchall()
-    return [db.session.get(User, r.user_id) for r in rows]
+    out = []
+    for r in rows:
+        u = db.session.get(User, r.user_id)
+        if not u:
+            continue
+        if has_permission("projects.manage", user=u, company=company):
+            out.append(u)
+    return out
 
 
 def _user_can_see_project(project):
+    """MARSOUD-PERM-FIX (PM scope) — direct URL access (e.g. /projects/<id>)
+    must enforce the same scope as the list page. Order:
+      1. Soft-deleted projects → only super-admin (handled upstream); all
+         other readers get 404 even if they used to be allowed.
+      2. projects.view_all → see anything.
+      3. Manager of this project → see it.
+      4. Member of this project → see it.
+      5. Sales user whose lead converted into this project → see it.
+    Anything else → 403 from the caller."""
+    if project.deleted_at is not None and not getattr(
+        current_user, "is_superadmin", False
+    ):
+        return False
+    if has_permission("projects.view_all"):
+        return True
+    if _role() in FULL_VISIBILITY:
+        return True
+    if project.manager_id == current_user.id:
+        return True
+    if any(m.user_id == current_user.id for m in project.members):
+        return True
     role = _role()
-    if role in FULL_VISIBILITY:
-        return True
-    if role == "project_manager" and project.manager_id == current_user.id:
-        return True
-    if role == "team_member":
-        return any(m.user_id == current_user.id for m in project.members)
     if role in ("sales_manager", "sales_rep"):
-        # sales staff see projects converted from a lead they own
         return bool(project.lead and project.lead.assigned_to_id == current_user.id)
     return False
 
@@ -106,23 +140,36 @@ def index():
     status_filter = (request.args.get("status") or "").strip()
     manager_filter = (request.args.get("manager") or "").strip()
 
-    query = Project.query.filter_by(company_id=cid)
+    # MARSOUD-PERM-FIX (PM scope) — switch from hardcoded role checks to a
+    # permission-driven filter. `projects.view_all` is the unambiguous
+    # "see every project" gate (owner / admin / ceo by default). Everyone
+    # else sees the union of: projects they manage, projects they're a
+    # member of, and (for sales) projects converted from a lead they own.
+    # MARSOUD-L: soft-deleted projects always hidden from the list.
+    # MARSOUD-PROJECT-ARCHIVE (2026-08-10) — hide archived
+    # projects from the default list. They land on
+    # /projects/archive/ instead. The `scope=archive` query
+    # arg opts back in so users can find them from a
+    # bookmarked filter URL.
+    query = Project.query.filter_by(company_id=cid).filter(
+        Project.deleted_at.is_(None))
+    if request.args.get("scope") != "archive":
+        query = query.filter(Project.archived_at.is_(None))
     role = _role()
-    if role not in FULL_VISIBILITY:
-        if role == "project_manager":
-            query = query.filter(Project.manager_id == current_user.id)
-        elif role == "team_member":
-            member_pids = db.session.query(ProjectMember.project_id).filter(
-                ProjectMember.user_id == current_user.id,
-            )
-            query = query.filter(Project.id.in_(member_pids))
-        elif role in ("sales_manager", "sales_rep"):
+    if not has_permission("projects.view_all"):
+        member_pids = db.session.query(ProjectMember.project_id).filter(
+            ProjectMember.user_id == current_user.id,
+        )
+        scope_clauses = [
+            Project.manager_id == current_user.id,
+            Project.id.in_(member_pids),
+        ]
+        if role in ("sales_manager", "sales_rep"):
             lead_ids = db.session.query(Lead.id).filter(
                 Lead.company_id == cid, Lead.assigned_to_id == current_user.id,
             )
-            query = query.filter(Project.lead_id.in_(lead_ids))
-        else:
-            query = query.filter(False)  # other roles: see nothing
+            scope_clauses.append(Project.lead_id.in_(lead_ids))
+        query = query.filter(or_(*scope_clauses))
 
     if q:
         like = f"%{q}%"
@@ -167,8 +214,13 @@ def new():
                 raise CRMError("تواريخ البداية والنهاية مطلوبة")
             if ed <= sd:
                 raise CRMError("تاريخ النهاية يجب أن يكون بعد البداية")
+            # PER-CO-NUMBERING (Abdelhamid 2026-07-04) — assign a
+            # per-company display number ("PRJ-0001").
+            from app.services.numbering import next_number
+            _proj_number = next_number(cid, "PROJECT")
             p = Project(
                 company_id=cid,
+                number=_proj_number,
                 name=request.form.get("name", "").strip(),
                 customer_id=customer_id,
                 type=request.form.get("type", "").strip(),
@@ -195,7 +247,7 @@ def new():
                            project=None, customers=customers, pms=pms)
 
 
-@bp.route("/<int:project_id>")
+@bp.route("/<hid:project_id>")
 @login_required
 @require_permission("projects.view")
 def detail(project_id):
@@ -220,7 +272,7 @@ def detail(project_id):
                            docs=docs)
 
 
-@bp.route("/<int:project_id>/status", methods=["POST"])
+@bp.route("/<hid:project_id>/status", methods=["POST"])
 @login_required
 @require_permission("projects.manage")
 def status(project_id):
@@ -240,7 +292,7 @@ def status(project_id):
 
 
 # ─── Milestones ──────────────────────────────────────────────────────────
-@bp.route("/<int:project_id>/milestones/new", methods=["POST"])
+@bp.route("/<hid:project_id>/milestones/new", methods=["POST"])
 @login_required
 @require_permission("projects.manage")
 def milestone_new(project_id):
@@ -264,7 +316,7 @@ def milestone_new(project_id):
     return redirect(url_for("projects.detail", project_id=p.id))
 
 
-@bp.route("/<int:project_id>/milestones/<int:m_id>/toggle", methods=["POST"])
+@bp.route("/<hid:project_id>/milestones/<hid:m_id>/toggle", methods=["POST"])
 @login_required
 @require_permission("projects.manage")
 def milestone_toggle(project_id, m_id):
@@ -280,8 +332,56 @@ def milestone_toggle(project_id, m_id):
     return redirect(url_for("projects.detail", project_id=p.id))
 
 
+@bp.route("/<hid:project_id>/milestones/<hid:m_id>/edit", methods=["POST"])
+@login_required
+@require_permission("projects.manage")
+def milestone_edit(project_id, m_id):
+    """Edit an existing milestone's name and/or target date. Tasks linked
+    to this milestone stay linked (milestone_id doesn't change)."""
+    p = _project_or_403(project_id)
+    if not _user_can_edit_project(p):
+        abort(403)
+    m = db.session.get(Milestone, m_id)
+    if not m or m.project_id != p.id:
+        flash("المرحلة غير موجودة", "error")
+        return redirect(url_for("projects.detail", project_id=p.id))
+    new_name = (request.form.get("name") or "").strip()
+    if not new_name:
+        flash("اسم المرحلة مطلوب", "error")
+        return redirect(url_for("projects.detail", project_id=p.id))
+    m.name = new_name
+    m.target_date = _parse_date(request.form.get("target_date"))
+    db.session.commit()
+    flash(f"تم حفظ التعديلات على: {m.name}", "success")
+    return redirect(url_for("projects.detail", project_id=p.id))
+
+
+@bp.route("/<hid:project_id>/milestones/<hid:m_id>/delete", methods=["POST"])
+@login_required
+@require_permission("projects.manage")
+def milestone_delete(project_id, m_id):
+    """Delete a milestone. Any tasks linked to it are UN-linked
+    (milestone_id → NULL), NOT deleted — the tasks live on."""
+    p = _project_or_403(project_id)
+    if not _user_can_edit_project(p):
+        abort(403)
+    m = db.session.get(Milestone, m_id)
+    if not m or m.project_id != p.id:
+        flash("المرحلة غير موجودة", "error")
+        return redirect(url_for("projects.detail", project_id=p.id))
+    # Un-link tasks (Task has milestone_id nullable)
+    from app.models import Task
+    Task.query.filter_by(milestone_id=m.id).update({"milestone_id": None})
+    name = m.name
+    db.session.delete(m)
+    db.session.commit()
+    flash(f"تم حذف المرحلة: {name} — المهام المرتبطة بها بقيت من غير مرحلة.",
+          "success")
+    return redirect(url_for("projects.detail", project_id=p.id))
+
+
 # ─── Members ─────────────────────────────────────────────────────────────
-@bp.route("/<int:project_id>/members/add", methods=["POST"])
+@bp.route("/<hid:project_id>/members/add", methods=["POST"])
 @login_required
 @require_permission("projects.manage")
 def member_add(project_id):
@@ -307,7 +407,7 @@ def member_add(project_id):
     return redirect(url_for("projects.detail", project_id=p.id))
 
 
-@bp.route("/<int:project_id>/members/<int:member_id>/remove", methods=["POST"])
+@bp.route("/<hid:project_id>/members/<hid:member_id>/remove", methods=["POST"])
 @login_required
 @require_permission("projects.manage")
 def member_remove(project_id, member_id):
@@ -320,3 +420,121 @@ def member_remove(project_id, member_id):
         db.session.commit()
         flash("تم إخراج العضو من الفريق", "success")
     return redirect(url_for("projects.detail", project_id=p.id))
+
+
+# ─── MARSOUD-L: owner-only project edit + soft-delete ──────────────────
+def _owner_only():
+    """Hard gate: even project managers can't bypass the role check."""
+    return _role() == "owner" or has_permission("projects.view_all") and _role() == "admin"
+
+
+@bp.route("/<hid:project_id>/edit", methods=["GET", "POST"])
+@login_required
+@require_permission("projects.manage")
+def edit(project_id):
+    """Owner-only project metadata edit."""
+    p = _project_or_403(project_id)
+    if _role() not in ("owner", "admin"):
+        abort(403)
+    if request.method == "POST":
+        try:
+            name = (request.form.get("name") or "").strip()
+            if not name:
+                raise CRMError("اسم المشروع مطلوب")
+            p.name = name
+            p.type = (request.form.get("type") or "").strip() or p.type
+            new_manager = request.form.get("manager_id")
+            if new_manager:
+                p.manager_id = int(new_manager)
+            sd = _parse_date(request.form.get("start_date"))
+            ed = _parse_date(request.form.get("end_date"))
+            if sd: p.start_date = sd
+            if ed: p.end_date = ed
+            p.notes = (request.form.get("notes") or "").strip() or None
+            db.session.commit()
+            flash(f"تم حفظ تعديلات: {p.name}", "success")
+            return redirect(url_for("projects.detail", project_id=p.id))
+        except (CRMError, ValueError, TypeError) as e:
+            db.session.rollback()
+            flash(str(e), "error")
+    return render_template("projects/edit.html",
+                            project=p,
+                            managers=_project_managers())
+
+
+@bp.route("/<hid:project_id>/delete", methods=["POST"])
+@login_required
+def delete(project_id):
+    """Owner-only soft delete with reason."""
+    from app.services.lifecycle import soft_delete_project
+    p = _project_or_403(project_id)
+    if _role() not in ("owner", "admin"):
+        flash("فقط المالك يقدر يحذف المشروع", "error")
+        return redirect(url_for("projects.detail", project_id=p.id))
+    reason = (request.form.get("reason") or "").strip()
+    if not reason:
+        flash("لازم تكتب سبب الحذف", "error")
+        return redirect(url_for("projects.detail", project_id=p.id))
+    soft_delete_project(p, actor_id=current_user.id, reason=reason)
+    flash(f"تم حذف المشروع '{p.name}' (قابل للاستعادة).", "success")
+    return redirect(url_for("projects.index"))
+
+
+# ─── MARSOUD-PROJECT-ARCHIVE (2026-08-10) — archive lifecycle ─────
+# Users' mental model is "when a project is done, put it away"
+# — an action task-archive already ships for tasks. These three
+# routes mirror app/routes/tasks.py:984-1072's shape so the two
+# archives feel consistent from the sidebar to the button labels.
+@bp.route("/<hid:project_id>/archive", methods=["POST"])
+@login_required
+@require_permission("projects.archive")
+def archive(project_id):
+    p = _project_or_403(project_id)
+    if not _user_can_edit_project(p):
+        # Same scope as edit: owner/admin globally, PM for their
+        # own projects. `has_permission("projects.archive")`
+        # covers the role catalogue but a PM shouldn't archive
+        # someone else's project.
+        abort(403)
+    from app.services.project_archive import archive_project
+    changed = archive_project(p, actor_id=current_user.id)
+    if changed:
+        flash(f"✅ تم أرشفة المشروع: {p.name}", "success")
+    else:
+        flash("المشروع مؤرشف بالفعل", "info")
+    return redirect(url_for("projects.index"))
+
+
+@bp.route("/<hid:project_id>/unarchive", methods=["POST"])
+@login_required
+@require_permission("projects.archive")
+def unarchive(project_id):
+    p = _project_or_403(project_id)
+    if not _user_can_edit_project(p):
+        abort(403)
+    from app.services.project_archive import unarchive_project
+    changed = unarchive_project(p, actor_id=current_user.id)
+    if changed:
+        flash(f"✅ تم استعادة المشروع: {p.name}", "success")
+    else:
+        flash("المشروع غير مؤرشف", "info")
+    return redirect(url_for("projects.detail", project_id=p.id))
+
+
+@bp.route("/archive/")
+@login_required
+@require_permission("projects.archive")
+def archive_index():
+    """List every archived project the current user can see.
+    Owners/admins see the whole company's archive; PMs see
+    only their own archived projects."""
+    from app.services.project_archive import archived_projects_for
+    role = _role()
+    full = (role in FULL_VISIBILITY) or has_permission(
+        "projects.view_all")
+    rows = archived_projects_for(
+        current_user, g.active_company.id, full_view=full)
+    return render_template(
+        "projects/archive.html",
+        projects=rows, can_full_view=full,
+    )

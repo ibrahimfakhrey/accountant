@@ -1,0 +1,524 @@
+{% extends "base.html" %}
+{% import '_macros.html' as ui %}
+{% block page_title %}مركز المخزون{% endblock %}
+{% block content %}
+
+{# MARSOUD-TKT-P0-05-MACROS (2026-08-28) — 3 hand-rolled `.card p-5`
+   tiles migrated to stat_tile. tone-brand for the positive stock value,
+   default for the count, tone-danger when low-stock is non-zero (macro
+   handles the tone toggle where the inline template used a conditional
+   text-color class). #}
+<div class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-4">
+  {{ ui.stat_tile("إجمالي قيمة المخزون", total_value|money, hint="جميع المخازن والأصناف", tone="brand") }}
+  {{ ui.stat_tile("عدد الأصناف النشطة", variants_count, hint="variants فعّالة", value_class="") }}
+  {{ ui.stat_tile("أصناف تحت حد الطلب", low_stock|length, hint=("⚠ يحتاج إعادة طلب" if low_stock else "المخزون كافٍ"), tone=("danger" if low_stock else "")) }}
+</div>
+
+{# MARSOUD-INV-HUB-P95 — مركز المخزون: كل صفحات المخزون في أقسام + بحث بالكلمات المفتاحية.
+   كل بطاقة بتظهر بنفس شرط السايد بار (can_access_endpoint). #}
+{% set IH = [
+  ('المنتجات والأصناف', [
+    ('products.index', 'المنتجات والخدمات', 'قائمة كل المنتجات والخدمات والأصناف بأسعارها، وإضافة منتج جديد منها', '🛍️', 'منتج منتجات صنف اصناف خدمه خدمات سعر اسعار sku كود اضافه جديد انشاء تسجيل'),
+    ('products.hierarchy', 'التصنيفات والفئات', 'تنظيم المنتجات في مجموعات وفئات', '🧬', 'تصنيف تصنيفات فئه فئات مجموعه مجموعات قسم اقسام شجره'),
+    ('inventory.barcodes_picker', 'طباعة الباركود', 'اختيار أصناف وطباعة ملصقات الباركود', '🏷️', 'باركود ملصق ملصقات استيكر طباعه barcode'),
+  ]),
+  ('المخازن والحركة', [
+    ('inventory.warehouses', 'المخازن', 'إضافة المخازن وتفعيلها أو إيقافها', '🏬', 'مخزن مخازن مستودع مستودعات فرع اضافه تفعيل ايقاف'),
+    ('inventory.movements', 'حركة الأصناف', 'سجل كل الدخول والخروج لكل صنف', '🔄', 'حركه حركات سجل دخول خروج وارد صادر كارت صنف تتبع'),
+    ('inventory.transfers', 'تحويل بين المخازن', 'عمل تحويلات كميات من مخزن لمخزن آخر ومتابعتها', '🚚', 'تحويل تحويلات نقل مخزن لمخزن شحن'),
+  ]),
+  ('الجرد والتسويات', [
+    ('inventory_counts.index', 'جرد المخزون', 'جلسات الجرد الفعلي ومطابقتها بأرصدة النظام', '📋', 'جرد عد فعلي مطابقه جلسه جرد جديد'),
+    ('inventory.adjust', 'تسوية جرد', 'تعديل رصيد صنف بعد الجرد أو بسبب تلف أو فقد', '⚖️', 'تسويه تعديل رصيد تلف هالك فقد عجز زياده فروق'),
+    ('inventory.opening_balance', 'رصيد افتتاحي مخزون', 'تسجيل البضاعة الموجودة قبل بدء استخدام النظام (مرة واحدة)', '📂', 'رصيد افتتاحي بدايه اول المده بضاعه موجوده'),
+  ]),
+  ('التقارير والمتابعة', [
+    ('inventory.inventory_balance', 'رصيد المخزون', 'رصيد كل صنف في كل مخزن وقيمته، مع تصدير', '📑', 'رصيد ارصده كميات قيمه تقرير excel pdf تصدير'),
+    ('#inv-expiry', 'تنبيهات انتهاء الصلاحية', 'الدفعات المنتهية أو اللي قربت تنتهي خلال 30 يوم', '📅', 'صلاحيه انتهاء دفعه دفعات تشغيله fefo منتهي'),
+    ('#inv-serials', 'تتبع السيريال والضمان', 'البحث برقم IMEI / Serial وحالة الضمان وفواتيره', '🔢', 'سيريال imei ضمان جهاز اجهزه تتبع'),
+    ('#inv-low', 'أصناف تحت حد الطلب', 'الأصناف اللي محتاجة إعادة طلب', '⚠️', 'نواقص ناقص حد الطلب اعاده طلب نفاد خلص قرب تنبيه'),
+    ('#inv-recent', 'آخر الحركات', 'آخر حركات دخول وخروج على المخزون', '🕘', 'اخر حركات حديثه'),
+    ('vendor_bills.new', 'استلام من مورد', 'تسجيل بضاعة واردة عن طريق فاتورة مشتريات', '📥', 'استلام مورد توريد شراء فاتوره مشتريات بضاعه واردة'),
+  ]),
+] %}
+<style>
+  .ih-wrap{margin:0 0 1rem;}
+  .ih-search{position:relative;max-width:560px;margin:0 0 .9rem;}
+  .ih-search input{width:100%;padding-inline-start:2.2rem;}
+  .ih-search .ih-ico{position:absolute;inset-inline-start:.75rem;top:50%;transform:translateY(-50%);color:#94a3b8;pointer-events:none;}
+  .ih-hint{font-size:.75rem;color:#64748b;margin-top:.25rem;}
+  .ih-sec{margin:0 0 .9rem;}
+  .ih-sec h3{font-size:.8125rem;font-weight:700;color:#475569;margin:0 0 .45rem;}
+  .ih-grid{display:grid;grid-template-columns:repeat(1,minmax(0,1fr));gap:.6rem;}
+  @media (min-width:640px){ .ih-grid{grid-template-columns:repeat(2,minmax(0,1fr));} }
+  @media (min-width:1024px){ .ih-grid{grid-template-columns:repeat(3,minmax(0,1fr));} }
+  .ih-card{display:flex;gap:.65rem;align-items:flex-start;padding:.7rem .85rem;background:#fff;border:1px solid #E2E8F0;border-radius:12px;text-decoration:none;color:inherit;transition:border-color .12s, box-shadow .12s;}
+  .ih-card:hover,.ih-card:focus-visible{border-color:#10b981;box-shadow:0 1px 6px rgba(16,185,129,.18);outline:none;}
+  .ih-card.ih-best{border-color:#047857;box-shadow:0 0 0 2px rgba(4,120,87,.25);}
+  .ih-card .ih-i{font-size:1.25rem;line-height:1.4;}
+  .ih-card .ih-t{font-weight:700;color:#0f172a;font-size:.9rem;}
+  .ih-card .ih-d{font-size:.75rem;color:#64748b;margin-top:.1rem;line-height:1.5;}
+  #ih-empty{display:none;text-align:center;color:#64748b;padding:1rem;font-size:.875rem;}
+  @media print{ .ih-wrap{display:none !important;} }
+</style>
+<div class="ih-wrap" id="ih-root">
+  <div class="ih-search">
+    <span class="ih-ico">🔎</span>
+    <input id="ih-q" type="search" class="input text-sm" placeholder="دوّر في المخزون: جرد، تحويل، باركود، تسوية، رصيد…" aria-label="بحث في صفحات المخزون" autocomplete="off">
+    <div class="ih-hint">اكتب كلمة وهتلاقي الصفحة المناسبة. Enter يفتح أول نتيجة.</div>
+  </div>
+  {% for sec_title, cards in IH %}
+  <div class="ih-sec" data-ih-sec>
+    <h3>{{ sec_title }}</h3>
+    <div class="ih-grid">
+      {% for ep, title, desc, icon, kw in cards %}
+      {% if ep.startswith('#') or can_access_endpoint(ep) %}
+      <a class="ih-card" data-ih-card data-t="{{ title }}" data-d="{{ desc }}" data-k="{{ kw }}" href="{{ ep if ep.startswith('#') else url_for(ep) }}">
+        <span class="ih-i">{{ icon }}</span>
+        <span><div class="ih-t">{{ title }}</div><div class="ih-d">{{ desc }}</div></span>
+      </a>
+      {% endif %}
+      {% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+  <div id="ih-empty">مفيش صفحة مطابقة. جرّب كلمة تانية (مثلًا: جرد، تحويل، باركود، رصيد).</div>
+</div>
+<script>
+(function () {
+  var q = document.getElementById('ih-q'); if (!q) return;
+  function norm(s) {
+    return (s || '').toLowerCase().replace(/[ً-ْـ]/g, '')
+      .replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
+  }
+  var cards = [].slice.call(document.querySelectorAll('[data-ih-card]'));
+  var secs = [].slice.call(document.querySelectorAll('[data-ih-sec]'));
+  var empty = document.getElementById('ih-empty');
+  cards.forEach(function (c) {
+    c._t = norm(c.getAttribute('data-t')); c._d = norm(c.getAttribute('data-d')); c._k = norm(c.getAttribute('data-k'));
+  });
+  function score(c, toks) {
+    var s = 0;
+    for (var i = 0; i < toks.length; i++) {
+      var t = toks[i], hit = 0;
+      if (c._t.indexOf(t) !== -1) hit = 3; else if (c._k.indexOf(t) !== -1) hit = 2; else if (c._d.indexOf(t) !== -1) hit = 1;
+      if (!hit) return 0;
+      s += hit;
+    }
+    s *= 100;
+    var tt = c._t.replace(/^\u0627\u0644/, '');
+    if (toks[0] && tt.indexOf(toks[0]) === 0) s += 50;
+    return s - Math.min(c._t.length, 40);
+  }
+  var best = null;
+  function run() {
+    var raw = norm(q.value.trim());
+    var toks = raw.split(/\s+/).filter(Boolean).map(function (w) { return w.length > 3 ? w.replace(/^ال/, '') : w; });
+    var on = toks.length > 0, shown = 0, top = 0; best = null;
+    cards.forEach(function (c) {
+      c.classList.remove('ih-best');
+      var sc = on ? score(c, toks) : 1;
+      c.style.display = sc ? '' : 'none';
+      if (sc) { shown++; if (on && sc > top) { top = sc; best = c; } }
+    });
+    secs.forEach(function (s) {
+      var any = [].slice.call(s.querySelectorAll('[data-ih-card]')).some(function (c) { return c.style.display !== 'none'; });
+      s.style.display = any ? '' : 'none';
+    });
+    [].slice.call(document.querySelectorAll('[data-ih-hide]')).forEach(function (h) { h.style.display = on ? 'none' : ''; });
+    empty.style.display = (on && !shown) ? 'block' : 'none';
+    if (best) best.classList.add('ih-best');
+  }
+  q.addEventListener('input', run);
+  q.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { if (best) { e.preventDefault(); best.click(); } }
+    else if (e.key === 'Escape') { q.value = ''; run(); }
+  });
+})();
+</script>
+{# /MARSOUD-INV-HUB-P95 #}
+
+{% set _inv_feat = (g.active_company.features if g.active_company else {}) %}
+{% if _inv_feat.get('expiry_lots') or expiring_lots %}
+<div class="card p-6 mb-4" id="inv-expiry" data-ih-hide>
+  <div class="flex flex-wrap items-center justify-between mb-3 gap-2">
+    <h3 class="font-bold text-navy-900">📅 تنبيهات انتهاء الصلاحية (خلال 30 يوم أو منتهية)</h3>
+    <span class="badge {% if expiring_lots %}badge-overdue{% else %}badge-paid{% endif %}">{{ expiring_lots|length }} دفعة</span>
+  </div>
+  {% if expiring_lots %}
+  <div class="overflow-x-auto">
+    <table class="data-table text-sm">
+      <thead>
+        <tr>
+          <th>الصنف</th>
+          <th>رقم التشغيلة</th>
+          <th>المخزن</th>
+          <th class="text-center">الكمية المتبقية</th>
+          <th>تاريخ الصلاحية</th>
+          <th>الحالة</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for lot in expiring_lots %}
+        {% set is_exp = (lot.expiry_date and lot.expiry_date < today) %}
+        <tr>
+          <td>
+            {% if lot.variant %}
+            <a href="{{ url_for('inventory.variant_detail', variant_id=lot.variant.id) }}" class="text-emerald-700 hover:underline font-semibold">{{ lot.variant.display_name }}</a>
+            {% else %}—{% endif %}
+          </td>
+          <td class="font-mono">{{ lot.lot_number or '—' }}</td>
+          <td>{{ lot.warehouse.name if lot.warehouse else '—' }}</td>
+          <td class="text-center font-mono font-bold">{{ lot.qty_remaining }}</td>
+          <td class="font-mono">{{ lot.expiry_date.isoformat() if lot.expiry_date else '—' }}</td>
+          <td>
+            {% if is_exp %}
+            <span class="badge badge-overdue">منتهي الصلاحية</span>
+            {% else %}
+            <span class="badge badge-warning">ينتهي قريباً</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="text-sm text-slate-400 text-center py-3">لا توجد دفعات منتهية أو تنتهي خلال 30 يوم.</div>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if _inv_feat.get('serial_imei') %}
+<div class="card p-6 mb-4" id="inv-serials" data-ih-hide>
+  <div class="flex flex-wrap items-center justify-between mb-3 gap-2">
+    <h3 class="font-bold text-navy-900">🔢 تتبع السيريال / IMEI والضمان</h3>
+  </div>
+  <div class="flex gap-2 max-w-lg mb-3">
+    <input type="text" id="sn-lookup-q" class="input text-sm font-mono flex-1" placeholder="اكتب أو امسح رقم السيريال / IMEI..." onkeydown="if(event.key==='Enter'){event.preventDefault();runSerialLookup();}">
+    <button type="button" onclick="runSerialLookup()" class="btn-primary text-sm">🔍 بحث</button>
+  </div>
+  <div id="sn-lookup-res" class="text-sm text-slate-500"></div>
+  <script>
+  async function runSerialLookup() {
+    var q = (document.getElementById('sn-lookup-q').value || '').trim();
+    var box = document.getElementById('sn-lookup-res');
+    if (!q) { box.textContent = 'أدخل رقم السيريال أو IMEI للبحث.'; return; }
+    box.textContent = 'جاري البحث...';
+    try {
+      var r = await fetch("{{ url_for('inventory.api_serial_lookup') }}?q=" + encodeURIComponent(q));
+      var d = await r.json();
+      if (!d.items || !d.items.length) {
+        box.innerHTML = '<div class="text-slate-500">لا توجد نتائج مطابقة.</div>';
+        return;
+      }
+      var stMap = {'IN_STOCK': 'في المخزن', 'SOLD': 'مباع'};
+      var rows = d.items.map(function(it) {
+        var links = [];
+        if (it.purchase_bill_id) links.push('<a href="/vendor-bills/' + it.purchase_bill_id + '" class="text-emerald-700 hover:underline">فاتورة شراء #' + it.purchase_bill_id + '</a>');
+        if (it.sale_invoice_id) links.push('<a href="/invoices/' + it.sale_invoice_id + '" class="text-indigo-700 hover:underline">فاتورة بيع #' + it.sale_invoice_id + '</a>');
+        return '<tr><td class="font-mono font-bold">' + it.serial_number + '</td><td>' + it.product_name + '</td><td>' + (stMap[it.status] || it.status) + '</td><td>' + it.warehouse + '</td><td class="font-mono">' + it.warranty_ends_at + '</td><td>' + (links.join(' · ') || '—') + '</td></tr>';
+      }).join('');
+      box.innerHTML = '<div class="overflow-x-auto"><table class="data-table text-xs"><thead><tr><th>Serial / IMEI</th><th>الصنف</th><th>الحالة</th><th>المخزن</th><th>نهاية الضمان</th><th>الفواتير</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+    } catch (e) {
+      box.textContent = 'تعذر البحث حالياً.';
+    }
+  }
+  </script>
+</div>
+{% endif %}
+
+<div class="card p-6 mb-4" id="inv-low" data-ih-hide>
+  <div class="flex flex-wrap items-center justify-between mb-3 gap-2">
+    <h3 class="font-bold text-navy-900">⚠ تحت حد الطلب</h3>
+    <div class="flex gap-2">
+      {# MARSOUD-PERMISSION-BOUNCE-02 — page needs inventory.view, recheck enforces inventory.manage (viewer bounced). #}
+      {% if can_access_endpoint('inventory.recheck') %}
+      <form method="POST" action="{{ url_for('inventory.recheck') }}" class="inline">
+        <button type="submit" class="btn-secondary text-sm">🔄 إعادة فحص الأرصدة</button>
+      </form>
+      {% endif %}
+      <a href="{{ url_for('inventory.inventory_balance') }}" class="btn-secondary text-sm">📊 رصيد المخزون</a>
+      <a href="{{ url_for('inventory.export_low_stock', fmt='xlsx') }}" class="btn-secondary text-sm">⬇ Excel: تحت حد الطلب</a>
+      <a href="{{ url_for('inventory.export_low_stock', fmt='pdf') }}" class="btn-secondary text-sm">⬇ PDF: تحت حد الطلب</a>
+      {% if has_permission('inventory.manage') %}
+      <a href="{{ url_for('inventory.adjust') }}" class="btn-secondary text-sm">+ تسوية جرد</a>
+      <a href="{{ url_for('inventory.opening_balance') }}" class="btn-secondary text-sm">📦 رصيد افتتاحي</a>
+      {% endif %}
+      {% if has_permission('vendor_bills.create') %}
+      <a href="{{ url_for('vendor_bills.new') }}" class="btn-primary text-sm" title="إضافة بضاعة جديدة عبر فاتورة مشتريات">
+        + استلام من مورد
+      </a>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if variants_count == 0 %}
+  <div class="bg-emerald-50/60 border border-emerald-200 rounded-lg p-4 mb-4 text-sm">
+    <div class="font-bold text-emerald-900 mb-1">📥 إزاي تضيف بضاعة للمخزون؟</div>
+    <ul class="list-disc pr-5 space-y-1 text-emerald-800">
+      <li><strong>استلام من مورد</strong> (الأشهر): اضغط الزرار اللي فوق
+        — هينقلك لـ <code dir="ltr">/vendor-bills/new</code> → اعمل فاتورة
+        مشتريات وحدد سطر بنوع <strong>INVENTORY</strong> مع تحديد
+        الصنف والكمية.</li>
+      <li><strong>رصيد افتتاحي</strong> (مرة واحدة بس): لو عندك بضاعة موجودة
+        في المخزن قبل ما تستخدم النظام → "📦 رصيد افتتاحي".</li>
+      <li><strong>تسوية جرد</strong>: لتعديل الرصيد بعد جرد فعلي
+        → "+ تسوية جرد".</li>
+    </ul>
+  </div>
+  {% endif %}
+  {% if low_stock %}
+  <table class="data-table" data-listkit>
+    <thead><tr><th>SKU</th><th>المنتج</th><th class="text-center">المتاح</th><th class="text-center">حد الطلب</th></tr></thead>
+    <tbody>
+      {% for v in low_stock %}
+      <tr>
+        <td class="font-mono">{{ v.sku }}</td>
+        <td><a href="{{ url_for('inventory.variant_detail', variant_id=v.id) }}" class="text-emerald-600 hover:underline">{{ v.display_name }}</a></td>
+        <td class="text-center font-mono text-rose-600 font-bold">{{ v.total_qty }}</td>
+        <td class="text-center font-mono text-slate-500">{{ v.reorder_level }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="text-sm text-slate-400 text-center py-4">لا يوجد أي صنف تحت حد الطلب الحالي.</div>
+  {% endif %}
+</div>
+
+<div class="card p-6" id="inv-recent" data-ih-hide>
+  <div class="flex items-center justify-between mb-3">
+    <h3 class="font-bold text-navy-900">📋 آخر الحركات</h3>
+    <a href="{{ url_for('inventory.movements') }}" class="text-emerald-600 hover:underline text-sm">عرض كل السجل ←</a>
+  </div>
+  {% if recent %}
+  <table class="data-table" data-listkit>
+    <thead>
+      <tr>
+        <th>التاريخ</th>
+        <th>النوع</th>
+        <th>الصنف</th>
+        <th>المخزن</th>
+        <th class="text-end">الكمية</th>
+        <th class="text-end">الرصيد بعد</th>
+        <th>المنفّذ</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for m in recent %}
+      <tr>
+        <td class="text-xs font-mono">{{ m.created_at | company_dt('%Y-%m-%d %H:%M') }}</td>
+        <td>
+          {% set k = m.kind_enum %}
+          <span class="badge {% if k and k.is_inflow %}badge-paid{% else %}badge-overdue{% endif %} text-[10px]">
+            {{ k.label_ar if k else m.kind }}
+          </span>
+        </td>
+        <td>{% if m.variant %}<a href="{{ url_for('inventory.variant_detail', variant_id=m.variant.id) }}" class="text-emerald-600 hover:underline">{{ m.variant.sku }}</a>{% else %}—{% endif %}</td>
+        <td class="text-xs">{{ m.warehouse.code if m.warehouse else '—' }}</td>
+        <td class="text-end font-mono {% if m.qty_delta and m.qty_delta < 0 %}text-rose-600{% else %}text-emerald-700{% endif %}">{{ '%+.2f'|format(m.qty_delta) }}</td>
+        <td class="text-end font-mono">{{ m.balance_qty_after|money }}</td>
+        <td class="text-xs">{{ m.actor.full_name if m.actor else 'نظام' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="text-sm text-slate-400 text-center py-4">لا توجد حركات بعد.</div>
+  {% endif %}
+</div>
+
+{# MARSOUD-LISTKIT-P85 #}
+<style>
+  .lk-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;}
+  @media (min-width:768px){ .lk-kpis{grid-template-columns:repeat(4,minmax(0,1fr));} }
+  .lk-bar{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;margin:0 0 .6rem;}
+  .lk-search{position:relative;flex:1 1 220px;max-width:380px;}
+  .lk-search input{width:100%;padding-inline-start:2rem;}
+  .lk-search .lk-ico{position:absolute;inset-inline-start:.65rem;top:50%;transform:translateY(-50%);color:#94a3b8;pointer-events:none;font-size:.85rem;}
+  .lk-count{font-size:.8125rem;color:#64748b;margin-inline-start:auto;}
+  .lk-size{font-size:.8125rem;padding:.35rem .5rem;border:1px solid #E2E8F0;border-radius:8px;background:#fff;color:#334155;font-family:inherit;}
+  .lk-pager{display:flex;align-items:center;justify-content:center;gap:.3rem;flex-wrap:wrap;margin:.75rem 0 0;}
+  .lk-pager button{min-width:2rem;padding:.3rem .6rem;border:1px solid #E2E8F0;background:#fff;border-radius:8px;font-size:.8125rem;color:#334155;cursor:pointer;font-family:inherit;}
+  .lk-pager button:hover:not([disabled]){border-color:#10b981;color:#047857;}
+  .lk-pager button[aria-current="page"]{background:#047857;border-color:#047857;color:#fff;}
+  .lk-pager button[disabled]{opacity:.45;cursor:default;}
+  .lk-pager .lk-gap{color:#94a3b8;padding:0 .2rem;}
+  table[data-listkit] th.lk-sortable{cursor:pointer;user-select:none;white-space:nowrap;}
+  table[data-listkit] th.lk-sortable:hover{color:#047857;}
+  table[data-listkit] th.lk-sortable::after{content:"\2195";font-size:.7rem;opacity:.35;margin-inline-start:.3rem;}
+  table[data-listkit] th[aria-sort="ascending"]::after{content:"\25B2";opacity:.9;color:#047857;}
+  table[data-listkit] th[aria-sort="descending"]::after{content:"\25BC";opacity:.9;color:#047857;}
+  table[data-listkit] th.lk-sortable:focus-visible{outline:2px solid #10b981;outline-offset:-2px;}
+  .lk-note{display:none;font-size:.75rem;color:#92400e;background:#FFFBEB;border:1px solid #FDE68A;border-radius:8px;padding:.35rem .6rem;margin:.5rem 0 0;}
+  .lk-nomatch{display:none;text-align:center;color:#64748b;padding:1.5rem 1rem;font-size:.875rem;}
+  .lk-presets{display:flex;gap:.4rem;flex-wrap:wrap;align-items:center;margin:-.9rem 0 1rem;}
+  .lk-presets .lk-p-lbl{font-size:.75rem;color:#64748b;}
+  .lk-presets button{border:1px solid #E2E8F0;background:#fff;color:#475569;border-radius:999px;padding:.2rem .7rem;font-size:.75rem;cursor:pointer;font-family:inherit;}
+  .lk-presets button:hover{border-color:#10b981;color:#047857;}
+  table[data-listkit] tr[hidden]{display:none !important;}
+  @media print{ .lk-bar,.lk-pager,.lk-presets,.lk-note,.lk-nomatch{display:none !important;} }
+</style>
+<script>
+(function () {
+  if (window.__lkInit) return; window.__lkInit = true;
+  var SIZES = [25, 50, 100, 0];
+  var KEY = 'lk.pagesize';
+  function norm(s) {
+    return (s || '').toLowerCase()
+      .replace(/[ً-ْـ]/g, '')
+      .replace(/[أإآ]/g, 'ا')
+      .replace(/ة/g, 'ه')
+      .replace(/ى/g, 'ي');
+  }
+  function txt(el) { return (el.textContent || '').replace(/\s+/g, ' ').trim(); }
+  function digits(s) { return s.replace(/[٠-٩]/g, function (d) { return String(d.charCodeAt(0) - 1632); }); }
+  var NUM = /^[-+]?\d[\d,٬]*(\.\d+)?\s*(%|[A-Za-z؀-ۿ.]{0,6})?$/;
+  function isNum(s) { return NUM.test(digits(s)); }
+  function toNum(s) { return parseFloat(digits(s).replace(/[,٬]/g, '').match(/[-+]?\d+(\.\d+)?/)[0]); }
+  function getSize() { try { var v = parseInt(localStorage.getItem(KEY), 10); if (SIZES.indexOf(v) !== -1) return v; } catch (e) {} return 50; }
+  function putSize(v) { try { localStorage.setItem(KEY, String(v)); } catch (e) {} }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+
+  function init(table) {
+    var tbody = table.tBodies[0];
+    if (!tbody) return;
+    var all = [].slice.call(tbody.rows);
+    var rows = [], statics = [];
+    all.forEach(function (r) {
+      if (r.querySelector('td[colspan],th[colspan]') || r.hasAttribute('data-lk-static')) statics.push(r); else rows.push(r);
+    });
+    if (rows.length < 2) return;
+    var hasTotals = statics.length > 0;
+    rows.forEach(function (r, i) { r._i = i; r._t = norm(txt(r)); });
+    var state = { q: '', col: -1, dir: 1, page: 1, size: getSize() };
+    var order = rows.slice();
+
+    var anchor = table.closest('.table-scroll') || table;
+    var bar = el('div', 'lk-bar'), pager = el('div', 'lk-pager'), note = el('div', 'lk-note'), nomatch = el('div', 'lk-nomatch', 'مفيش نتايج مطابقة للبحث.');
+    note.textContent = 'الإجماليات في آخر الجدول بتخص كل الصفوف، مش اللي ظاهر بعد البحث.';
+    var input = null;
+    if (rows.length >= 8) {
+      var sw = el('div', 'lk-search'); sw.appendChild(el('span', 'lk-ico', '🔎'));
+      input = el('input', 'input text-sm'); input.type = 'search'; input.placeholder = 'بحث سريع في الجدول…'; input.setAttribute('aria-label', 'بحث سريع في الجدول'); input.autocomplete = 'off';
+      sw.appendChild(input); bar.appendChild(sw);
+    }
+    var count = el('span', 'lk-count'); bar.appendChild(count);
+    var sel = el('select', 'lk-size'); sel.setAttribute('aria-label', 'عدد الصفوف في الصفحة');
+    SIZES.forEach(function (n) { var o = el('option', '', n ? n + ' صف' : 'الكل'); o.value = n; if (n === state.size) o.selected = true; sel.appendChild(o); });
+    if (rows.length > SIZES[0]) bar.appendChild(sel);
+    anchor.parentNode.insertBefore(bar, anchor);
+    anchor.parentNode.insertBefore(nomatch, anchor.nextSibling);
+    anchor.parentNode.insertBefore(pager, nomatch.nextSibling);
+    if (hasTotals) anchor.parentNode.insertBefore(note, anchor);
+
+    // sortable headers
+    var ths = table.tHead ? [].slice.call(table.tHead.rows[table.tHead.rows.length - 1].cells) : [];
+    ths.forEach(function (th, idx) {
+      if (!txt(th) || th.hasAttribute('data-lk-nosort')) return;
+      var cells = rows.map(function (r) { return r.cells[idx] ? txt(r.cells[idx]) : ''; }).filter(Boolean);
+      if (!cells.length) return;
+      var numeric = cells.filter(isNum).length >= cells.length * 0.8;
+      th.classList.add('lk-sortable'); th.tabIndex = 0; th.setAttribute('role', 'button');
+      function go() {
+        state.dir = (state.col === idx) ? -state.dir : 1; state.col = idx;
+        ths.forEach(function (x) { x.removeAttribute('aria-sort'); });
+        th.setAttribute('aria-sort', state.dir === 1 ? 'ascending' : 'descending');
+        var key = function (r) { var c = r.cells[idx] ? txt(r.cells[idx]) : ''; return numeric ? (isNum(c) ? toNum(c) : -Infinity) : c; };
+        order = rows.slice().sort(function (a, b) {
+          var x = key(a), y = key(b), d;
+          if (numeric) d = x - y; else d = String(x).localeCompare(String(y), 'ar', { numeric: true });
+          return (d * state.dir) || (a._i - b._i);
+        });
+        state.page = 1; render();
+      }
+      th.addEventListener('click', go);
+      th.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
+    });
+
+    function pageBtn(label, page, opts) {
+      var b = el('button', '', label); b.type = 'button';
+      if (opts && opts.disabled) b.disabled = true;
+      if (opts && opts.current) b.setAttribute('aria-current', 'page');
+      b.addEventListener('click', function () { state.page = page; render(); table.scrollIntoView({ block: 'nearest' }); });
+      return b;
+    }
+    function render(showAll) {
+      var q = state.q;
+      var match = order.filter(function (r) { return !q || r._t.indexOf(q) !== -1; });
+      var size = showAll ? 0 : state.size;
+      var pages = size ? Math.max(1, Math.ceil(match.length / size)) : 1;
+      if (state.page > pages) state.page = pages;
+      var from = size ? (state.page - 1) * size : 0, to = size ? from + size : match.length;
+      var visible = {}; match.slice(from, to).forEach(function (r) { visible[r._i] = true; });
+      var frag = document.createDocumentFragment();
+      order.forEach(function (r) { r.hidden = !visible[r._i]; frag.appendChild(r); });
+      statics.forEach(function (r) { frag.appendChild(r); });
+      tbody.appendChild(frag);
+      count.textContent = match.length === rows.length
+        ? (rows.length + ' صف')
+        : ('عرض ' + match.length + ' من ' + rows.length);
+      if (size && match.length) count.textContent += ' · ' + (from + 1) + '–' + Math.min(to, match.length);
+      nomatch.style.display = match.length ? 'none' : 'block';
+      note.style.display = (hasTotals && q) ? 'block' : 'none';
+      pager.textContent = '';
+      if (pages > 1) {
+        pager.appendChild(pageBtn('السابق', state.page - 1, { disabled: state.page === 1 }));
+        var last = 0;
+        for (var p = 1; p <= pages; p++) {
+          if (p === 1 || p === pages || Math.abs(p - state.page) <= 1) {
+            if (last && p - last > 1) pager.appendChild(el('span', 'lk-gap', '…'));
+            pager.appendChild(pageBtn(String(p), p, { current: p === state.page })); last = p;
+          }
+        }
+        pager.appendChild(pageBtn('التالي', state.page + 1, { disabled: state.page === pages }));
+      }
+    }
+    if (input) {
+      var t = null;
+      input.addEventListener('input', function () {
+        clearTimeout(t); t = setTimeout(function () { state.q = norm(input.value.trim()); state.page = 1; render(); }, 120);
+      });
+    }
+    sel.addEventListener('change', function () { state.size = parseInt(sel.value, 10); putSize(state.size); state.page = 1; render(); });
+    window.addEventListener('beforeprint', function () { render(true); });
+    window.addEventListener('afterprint', function () { render(); });
+    render();
+  }
+
+  // quick date presets for any filter form that has a from/to date pair
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function iso(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function presets(form) {
+    var pairs = [['start_date', 'end_date'], ['date_from', 'date_to']], a = null, b = null;
+    pairs.forEach(function (p) {
+      var x = form.querySelector('input[type="date"][name="' + p[0] + '"]'), y = form.querySelector('input[type="date"][name="' + p[1] + '"]');
+      if (x && y && !a) { a = x; b = y; }
+    });
+    if (!a) return;
+    var now = new Date(), y0 = now.getFullYear(), m0 = now.getMonth();
+    var opts = [
+      ['هذا الشهر', new Date(y0, m0, 1), now],
+      ['الشهر الماضي', new Date(y0, m0 - 1, 1), new Date(y0, m0, 0)],
+      ['آخر 30 يوم', new Date(y0, m0, now.getDate() - 30), now],
+      ['آخر 3 شهور', new Date(y0, m0 - 3, now.getDate()), now],
+      ['هذه السنة', new Date(y0, 0, 1), now]
+    ];
+    var box = el('div', 'lk-presets'); box.appendChild(el('span', 'lk-p-lbl', 'فترة سريعة:'));
+    opts.forEach(function (o) {
+      var btn = el('button', '', o[0]); btn.type = 'button';
+      btn.addEventListener('click', function () { a.value = iso(o[1]); b.value = iso(o[2]); form.submit(); });
+      box.appendChild(btn);
+    });
+    form.parentNode.insertBefore(box, form.nextSibling);
+  }
+
+  function boot() {
+    [].slice.call(document.querySelectorAll('table[data-listkit]')).forEach(init);
+    [].slice.call(document.querySelectorAll('form[method="GET"], form[method="get"]')).forEach(presets);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+})();
+</script>
+{% endblock %}

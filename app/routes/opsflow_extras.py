@@ -72,10 +72,64 @@ def _can_attach_to(source_type, source_id, company_id):
         if role == "project_manager" and t.project.manager_id == current_user.id:
             return True
         return t.assigned_to_id == current_user.id
+    if source_type == "CASH_CUSTODY_SETTLEMENT":
+        # MARSOUD-CASH-CUSTODY-01 (2026-08-07, slice 3) — source_id
+        # is the CashCustodySettlementLine.id. Custody-managing roles
+        # can always attach; the custody's holder-employee can attach
+        # to their own custody's lines.
+        from app.models import CashCustodySettlementLine, CustodyHolderType
+        line = db.session.get(CashCustodySettlementLine, source_id)
+        if not line or line.company_id != company_id:
+            return False
+        if role in ("owner", "admin", "accountant"):
+            return True
+        # Employee side: only the holder-employee's own custody.
+        custody = line.custody
+        if (custody
+                and custody.holder_type == CustodyHolderType.EMPLOYEE
+                and custody.employee
+                and custody.employee.user_id == current_user.id):
+            return True
+        return False
+    if source_type == "ITEM_CUSTODY":
+        # MARSOUD-ITEM-CUSTODY-01 (2026-08-07) — source_id is the
+        # ItemCustody.id. Custody-managing roles always allowed;
+        # the holder-employee can attach handover/return photos
+        # to their own custody row.
+        from app.models import ItemCustody, CustodyHolderType
+        custody = db.session.get(ItemCustody, source_id)
+        if not custody or custody.company_id != company_id:
+            return False
+        if role in ("owner", "admin", "accountant"):
+            return True
+        if (custody.holder_type == CustodyHolderType.EMPLOYEE
+                and custody.employee
+                and custody.employee.user_id == current_user.id):
+            return True
+        return False
+    if source_type == "CASH_CUSTODY_REQUEST":
+        # MARSOUD-CUSTODY-REQUEST-APPROVE-01 (2026-08-10) —
+        # source_id is the CashCustodyRequest.id. Same auth
+        # shape as the two custody types above: custody-
+        # managing roles always allowed; the request's
+        # holder-employee can also attach (so they can add
+        # supporting proof from their portal side if the
+        # workflow evolves that way).
+        from app.models import CashCustodyRequest, CustodyHolderType
+        req = db.session.get(CashCustodyRequest, source_id)
+        if not req or req.company_id != company_id:
+            return False
+        if role in ("owner", "admin", "accountant"):
+            return True
+        if (req.holder_type == CustodyHolderType.EMPLOYEE
+                and req.employee
+                and req.employee.user_id == current_user.id):
+            return True
+        return False
     return False
 
 
-@documents_bp.route("/upload/<source_type>/<int:source_id>", methods=["POST"])
+@documents_bp.route("/upload/<source_type>/<hid:source_id>", methods=["POST"])
 @login_required
 def upload(source_type, source_id):
     cid = g.active_company.id
@@ -97,15 +151,32 @@ def upload(source_type, source_id):
     except DocumentError as e:
         flash(str(e), "error")
     # Bounce back to the parent entity
-    target = {
-        "LEAD": url_for("leads.detail", lead_id=source_id),
-        "PROJECT": url_for("projects.detail", project_id=source_id),
-        "TASK": url_for("tasks.detail", task_id=source_id),
-    }.get(source_type, url_for("dashboard.index"))
-    return redirect(target)
+    target = None
+    if source_type == "LEAD":
+        target = url_for("leads.detail", lead_id=source_id)
+    elif source_type == "PROJECT":
+        target = url_for("projects.detail", project_id=source_id)
+    elif source_type == "TASK":
+        target = url_for("tasks.detail", task_id=source_id)
+    elif source_type == "CASH_CUSTODY_SETTLEMENT":
+        # Bounce to the parent custody's detail page.
+        from app.models import CashCustodySettlementLine
+        line = db.session.get(CashCustodySettlementLine, source_id)
+        if line and line.custody_id:
+            target = url_for("custody.detail",
+                             custody_id=line.custody_id)
+    elif source_type == "ITEM_CUSTODY":
+        target = url_for("item_custody.detail",
+                         custody_id=source_id)
+    elif source_type == "CASH_CUSTODY_REQUEST":
+        # MARSOUD-CUSTODY-REQUEST-APPROVE-01 (2026-08-10) —
+        # no per-request detail page today, so bounce back
+        # to the requests list (same place reject lands).
+        target = url_for("custody.requests")
+    return redirect(target or url_for("dashboard.index"))
 
 
-@documents_bp.route("/<int:doc_id>/delete", methods=["POST"])
+@documents_bp.route("/<hid:doc_id>/delete", methods=["POST"])
 @login_required
 def delete(doc_id):
     doc = db.session.get(Document, doc_id)
@@ -119,35 +190,110 @@ def delete(doc_id):
 
 
 # ─── Notifications (bell icon page) ─────────────────────────────────────
+# MARSOUD-NOTIF-TENANT-FIX (Abdelhamid 2026-07-15) — a user with
+# memberships in multiple companies was seeing notifications from the
+# OTHER company leak into the current company's UI. Root cause: all 4
+# endpoints filtered only by user_id, ignoring g.active_company. Every
+# query below is now scoped to (user_id, company_id) so the bell +
+# dropdown + read + read-all only ever touch the active tenant's
+# notification set.
 notifications_bp = Blueprint("notifications", __name__)
+
+
+def _active_company_id():
+    """Return the currently-active company id or None. Callers use
+    None to short-circuit to an empty result set (defense in depth —
+    a request with no active company shouldn't see any notification)."""
+    from flask import g
+    c = g.get("active_company")
+    return c.id if c else None
 
 
 @notifications_bp.route("/")
 @login_required
 def index():
-    notifs = Notification.query.filter_by(
-        user_id=current_user.id,
-    ).order_by(Notification.created_at.desc()).limit(200).all()
-    return render_template("notifications/index.html", notifications=notifs)
+    # MARSOUD-NOTIF-FILTER (Abdelhamid image #17) — allow the user to
+    # narrow the list to unread only via ?filter=unread. Anything else
+    # (missing / "all" / a typo) shows everything so the URL is safe
+    # to bookmark.
+    filter_arg = (request.args.get("filter") or "all").strip().lower()
+    filter_mode = "unread" if filter_arg == "unread" else "all"
+    cid = _active_company_id()
+    if cid is None:
+        return render_template(
+            "notifications/index.html", notifications=[],
+            filter_mode=filter_mode, unread_count=0)
+    q = Notification.query.filter_by(
+        user_id=current_user.id, company_id=cid,
+    )
+    unread_count = q.filter(Notification.read_at.is_(None)).count()
+    if filter_mode == "unread":
+        q = q.filter(Notification.read_at.is_(None))
+    notifs = q.order_by(Notification.created_at.desc()).limit(200).all()
+    return render_template(
+        "notifications/index.html", notifications=notifs,
+        filter_mode=filter_mode, unread_count=unread_count)
 
 
-@notifications_bp.route("/<int:n_id>/read", methods=["POST"])
+@notifications_bp.route("/dropdown")
+@login_required
+def dropdown():
+    """JSON for the bell dropdown — last 10 + unread count, scoped
+    to the ACTIVE company only."""
+    from flask import jsonify
+    cid = _active_company_id()
+    if cid is None:
+        return jsonify({"unread": 0, "items": []})
+    rows = Notification.query.filter_by(
+        user_id=current_user.id, company_id=cid,
+    ).order_by(Notification.created_at.desc()).limit(10).all()
+    unread = Notification.query.filter_by(
+        user_id=current_user.id, company_id=cid, read_at=None,
+    ).count()
+    return jsonify({
+        "unread": unread,
+        "items": [{
+            "id": n.id,
+            "title": n.title,
+            "body": (n.body or "")[:120],
+            "kind": n.kind,
+            "link_url": n.link_url,
+            "is_read": n.is_read,
+            "created_at": n.created_at.strftime("%Y-%m-%d %H:%M"),
+        } for n in rows],
+    })
+
+
+@notifications_bp.route("/<hid:n_id>/read", methods=["POST"])
 @login_required
 def read(n_id):
+    cid = _active_company_id()
     n = db.session.get(Notification, n_id)
-    if not n or n.user_id != current_user.id:
+    # Refuse to mark a notification from a different company as read
+    # even if the user technically owns it — matters for the bell
+    # scope integrity.
+    if (not n or n.user_id != current_user.id
+            or (cid is not None and n.company_id != cid)):
         abort(404)
     mark_notification_read(n)
+    if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+        from flask import jsonify
+        return jsonify({"ok": True})
     return redirect(n.link_url or url_for("notifications.index"))
 
 
 @notifications_bp.route("/read-all", methods=["POST"])
 @login_required
 def read_all():
-    Notification.query.filter_by(
-        user_id=current_user.id, read_at=None,
-    ).update({"read_at": datetime.utcnow()})
-    db.session.commit()
+    cid = _active_company_id()
+    if cid is not None:
+        Notification.query.filter_by(
+            user_id=current_user.id, company_id=cid, read_at=None,
+        ).update({"read_at": datetime.utcnow()})
+        db.session.commit()
+    if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+        from flask import jsonify
+        return jsonify({"ok": True})
     return redirect(url_for("notifications.index"))
 
 
@@ -183,7 +329,7 @@ def index():
 # ─── Project feedback (internal — staff approve/reject) ─────────────────
 # Lives on the project detail page via a small POST endpoint, plus a
 # dedicated approve/reject action for staff.
-@audit_bp.route("/projects/<int:project_id>/feedback/<int:fb_id>/approve",
+@audit_bp.route("/projects/<hid:project_id>/feedback/<hid:fb_id>/approve",
                 methods=["POST"])
 @login_required
 @require_permission("projects.manage")
@@ -229,7 +375,7 @@ def index():
                            customer=cust, projects=projects)
 
 
-@portal_bp.route("/projects/<int:project_id>")
+@portal_bp.route("/projects/<hid:project_id>")
 @login_required
 def project_detail(project_id):
     cust = _client_or_403()
@@ -265,7 +411,7 @@ def project_detail(project_id):
                            can_submit_feedback=can_submit_feedback)
 
 
-@portal_bp.route("/projects/<int:project_id>/feedback", methods=["POST"])
+@portal_bp.route("/projects/<hid:project_id>/feedback", methods=["POST"])
 @login_required
 def submit_feedback(project_id):
     cust = _client_or_403()

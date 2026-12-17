@@ -4,21 +4,23 @@
 <meta charset="UTF-8">
 <title>إنشاء حساب — مرصود</title>
 <script src="https://cdn.tailwindcss.com"></script>
-<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Cairo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
-  body { font-family: 'Cairo', sans-serif; background: linear-gradient(180deg, #FFFFFF 0%, #F0F7FF 100%); min-height: 100vh; }
+  body { font-family: 'IBM Plex Sans Arabic', 'Cairo', sans-serif; background: linear-gradient(180deg, #FFFFFF 0%, #F0F7FF 100%); min-height: 100vh; }
   .gradient-heading { background: linear-gradient(135deg, #0A2540 0%, #2563EB 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
 </style>
+  <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='img/favicon.ico') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='img/apple-touch-icon.png') }}">
 </head>
 <body class="antialiased">
 <div class="min-h-screen flex items-center justify-center px-4 py-8">
   <div class="w-full max-w-lg">
     <div class="text-center mb-6">
       <div class="inline-flex items-center gap-2 mb-4">
-        <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#0A2540] to-[#2563EB] flex items-center justify-center text-white font-bold text-xl">م</div>
+        <img src="{{ url_for('static', filename='img/logo.png') }}" alt="مرصود" class="w-12 h-12 object-contain">
         <div class="text-right">
           <div class="text-2xl font-bold gradient-heading">مرصود</div>
-          <div class="text-xs text-slate-500">نظام المحاسبة الذكي</div>
+          <div class="text-xs text-slate-500">نظام إدارة أعمال متكامل للشركات</div>
         </div>
       </div>
       <h1 class="text-3xl font-bold gradient-heading mb-2">ابدأ مجاناً</h1>
@@ -33,6 +35,24 @@
       {% endwith %}
 
       <form method="POST" class="space-y-4">
+        {# MARSOUD-BOT-PROTECTION-01 (Abdelhamid 2026-07-24) —
+           honeypot. Real humans never fill this because they can't
+           see it. Bots that iterate every field WILL fill it, and
+           the server soft-succeeds without inserting anything —
+           the bot thinks it worked and moves on.
+           display:none + tabindex=-1 + autocomplete=off keeps
+           accessibility tools + keyboard nav from ever landing on
+           it. Renamed from "url" to "website" because most bots
+           try common field names first. #}
+        <div style="position:absolute; left:-9999px; top:-9999px;
+                    height:0; overflow:hidden; display:none;"
+              aria-hidden="true">
+          <label>Website (do not fill)
+            <input type="text" name="website" tabindex="-1"
+                    autocomplete="off" value="">
+          </label>
+        </div>
+
         <div class="grid grid-cols-2 gap-4">
           <div>
             <label class="block text-sm font-semibold text-slate-700 mb-2">الاسم الكامل</label>
@@ -43,28 +63,88 @@
             <input type="email" name="email" required dir="ltr" class="w-full px-4 py-3 border border-slate-200 rounded-xl focus:outline-none focus:border-[#2563EB] focus:ring-4 focus:ring-blue-100">
           </div>
         </div>
+        {# MARSOUD-REGISTRATION-PHONES-01 (Batch 6 Ticket 4,
+           2026-07-29) — optional personal phone so Manasty
+           support can reach the owner when email bounces. #}
+        <div>
+          <label class="block text-sm font-semibold text-slate-700 mb-2">
+            رقم الجوال الشخصي
+            <span class="text-xs text-slate-500 font-normal">(اختياري)</span>
+          </label>
+          <input type="tel" name="owner_phone" dir="ltr" maxlength="50"
+                 placeholder="+20 100 000 0000"
+                 class="w-full px-4 py-3 border border-slate-200 rounded-xl focus:outline-none focus:border-[#2563EB] focus:ring-4 focus:ring-blue-100">
+        </div>
         <div>
           <label class="block text-sm font-semibold text-slate-700 mb-2">كلمة المرور</label>
-          <input type="password" name="password" required minlength="6" class="w-full px-4 py-3 border border-slate-200 rounded-xl focus:outline-none focus:border-[#2563EB] focus:ring-4 focus:ring-blue-100">
+          <input type="password" name="password" required minlength="8" class="w-full px-4 py-3 border border-slate-200 rounded-xl focus:outline-none focus:border-[#2563EB] focus:ring-4 focus:ring-blue-100">
+          <p class="text-xs text-slate-500 mt-1">الحد الأدنى 8 حروف، وتحتوي على حرف ورقم على الأقل.</p>
+        </div>
+
+        {# MARSOUD-TERMS-CONSENT (Abdelhamid 2026-07-22) — mandatory
+           acceptance + links to the (super-admin-authored) legal pages. #}
+        <div class="flex items-start gap-3 bg-slate-50 rounded-xl p-4">
+          <input type="checkbox" name="agree_terms" id="agree_terms" required class="mt-1">
+          <label for="agree_terms" class="text-sm text-slate-700 leading-relaxed">
+            أوافق على
+            <a href="/terms" target="_blank" class="text-emerald-700 hover:underline">الشروط والأحكام</a>
+            و
+            <a href="/privacy" target="_blank" class="text-emerald-700 hover:underline">سياسة الخصوصية</a>.
+          </label>
         </div>
         <hr class="my-2 border-slate-100">
         <p class="text-sm font-semibold text-slate-600">بيانات شركتك الأولى</p>
         <div class="grid grid-cols-2 gap-4">
           <div class="col-span-2">
             <label class="block text-sm font-semibold text-slate-700 mb-2">اسم الشركة</label>
-            <input type="text" name="company_name" required class="w-full px-4 py-3 border border-slate-200 rounded-xl focus:outline-none focus:border-[#2563EB] focus:ring-4 focus:ring-blue-100">
+            <input type="text" name="company_name" id="company_name" required class="w-full px-4 py-3 border border-slate-200 rounded-xl focus:outline-none focus:border-[#2563EB] focus:ring-4 focus:ring-blue-100">
+          </div>
+          <div class="col-span-2">
+            <label class="block text-sm font-semibold text-slate-700 mb-2">
+              رقم جوال الشركة
+              <span class="text-xs text-slate-500 font-normal">(اختياري — يظهر على الفواتير)</span>
+            </label>
+            <input type="tel" name="company_phone" dir="ltr" maxlength="50"
+                   placeholder="+20 2 0000 0000"
+                   class="w-full px-4 py-3 border border-slate-200 rounded-xl focus:outline-none focus:border-[#2563EB] focus:ring-4 focus:ring-blue-100">
+          </div>
+          <div class="col-span-2">
+            <label class="block text-sm font-semibold text-slate-700 mb-2">عنوان شركتك (subdomain)</label>
+            <div class="flex items-center border border-slate-200 rounded-xl overflow-hidden focus-within:border-[#2563EB] focus-within:ring-4 focus-within:ring-blue-100">
+              <input type="text" name="subdomain" id="subdomain" required
+                     pattern="[a-z0-9]([a-z0-9-]{1,61}[a-z0-9])?" minlength="3" maxlength="63"
+                     dir="ltr" placeholder="my-company"
+                     class="flex-1 px-4 py-3 outline-none">
+              <span class="px-3 text-slate-500 text-sm bg-slate-50 h-full flex items-center border-r border-slate-200" dir="ltr">.marsoud.com</span>
+            </div>
+            <p class="text-xs text-slate-500 mt-1">أحرف إنجليزية صغيرة وأرقام وشرطات فقط، 3 أحرف على الأقل</p>
           </div>
           <div>
             <label class="block text-sm font-semibold text-slate-700 mb-2">العملة الأساسية</label>
+            {# MARSOUD-MULTI-CURRENCY-PRICING (Abdelhamid 2026-07-22) —
+               default flipped from SAR to EGP; EGP is now the primary
+               currency of the tenant base. #}
             <select name="base_currency" class="w-full px-4 py-3 border border-slate-200 rounded-xl focus:outline-none focus:border-[#2563EB] focus:ring-4 focus:ring-blue-100 bg-white">
-              <option value="SAR">ريال سعودي (SAR)</option>
-              <option value="EGP">جنيه مصري (EGP)</option>
-              <option value="AED">درهم إماراتي (AED)</option>
-              <option value="USD">دولار أمريكي (USD)</option>
-              <option value="EUR">يورو (EUR)</option>
+              {% for code in currency_codes %}
+              <option value="{{ code }}" {% if code == 'EGP' %}selected{% endif %}>{{ code|currency_ar }} ({{ code }})</option>
+              {% endfor %}
             </select>
           </div>
         </div>
+        {# MARSOUD-BOT-PROTECTION-01 (Abdelhamid 2026-07-24) —
+           Cloudflare Turnstile widget. Renders only when the site
+           key is configured; otherwise the div stays empty (dev
+           mode). The server-side verify_turnstile() also short-
+           circuits to True when keys are absent, so the widget
+           being missing doesn't break local signups. #}
+        {% if turnstile_site_key %}
+        <div class="cf-turnstile my-2"
+              data-sitekey="{{ turnstile_site_key }}"
+              data-theme="light"></div>
+        <script src="https://challenges.cloudflare.com/turnstile/v0/api.js"
+                async defer></script>
+        {% endif %}
+
         <button type="submit" class="w-full bg-gradient-to-br from-[#0A2540] to-[#1B3A5C] text-white py-3 rounded-xl font-bold hover:shadow-xl hover:-translate-y-0.5 transition-all mt-2">
           ابدأ الآن
         </button>
@@ -77,5 +157,22 @@
     </div>
   </div>
 </div>
+<script>
+  (function () {
+    const nameInput = document.getElementById("company_name");
+    const subInput = document.getElementById("subdomain");
+    let subEdited = false;
+    subInput.addEventListener("input", () => { subEdited = true; });
+    nameInput.addEventListener("input", () => {
+      if (subEdited) return;
+      subInput.value = nameInput.value
+        .toLowerCase()
+        .replace(/[^a-z0-9\s-]/g, "")
+        .trim()
+        .replace(/\s+/g, "-")
+        .slice(0, 63);
+    });
+  })();
+</script>
 </body>
 </html>

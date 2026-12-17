@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block page_title %}عهدة #{{ custody.id }}{% endblock %}
+{% block content %}
+{# MARSOUD-CUSTODY-PORTAL-P90 — redesigned /my/items/<id>. Read-only:
+   settlement is done by the accountant. #}
+{% set s = custody.status.value %}
+{% include "portal_emp/_cu_kit.html" %}
+<div class="cu">
+  <div class="cu-top">
+    <div>
+      <h2 class="cu-title">{{ custody.item.name }}</h2>
+      <div class="cu-sub">عهدة #{{ custody.id }}{% if custody.item.category %} · {{ custody.item.category }}{% endif %}</div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button type="button" class="cu-btn sec" onclick="window.print()">🖨 طباعة</button>
+      <a href="{{ url_for('portal_emp.items_list') }}" class="cu-btn sec">← كل عهدي</a>
+    </div>
+  </div>
+
+  <div class="cu-card">
+    <div class="cu-item-h" style="margin-bottom:6px">
+      <h3 class="cu-h" style="margin:0">الحالة</h3>
+      {% if s == 'ACTIVE' %}<span class="cu-b s">لدي حالياً</span>
+      {% elif s == 'RETURNED_GOOD' %}<span class="cu-b a">سُلِّمت سليمة</span>
+      {% elif s == 'RETURNED_DAMAGED' %}<span class="cu-b r">تالفة</span>
+      {% elif s == 'LOST' %}<span class="cu-b r">فقد</span>
+      {% elif s == 'TRANSFERRED' %}<span class="cu-b p">محولة</span>{% endif %}
+    </div>
+    <div class="cu-steps">
+      <div class="cu-step on">تسليم<br><span dir="ltr">{{ custody.handed_over_on.isoformat() }}</span></div>
+      <div class="cu-step {{ 'on' if custody.settled_on else '' }}">{{ 'تسوية' if custody.settled_on else 'لسه معاك' }}<br>{% if custody.settled_on %}<span dir="ltr">{{ custody.settled_on.isoformat() }}</span>{% else %}—{% endif %}</div>
+    </div>
+  </div>
+
+  <div class="cu-card">
+    <h3 class="cu-h">تفاصيل العنصر</h3>
+    <div class="cu-grid cu-g3">
+      <div class="cu-f"><span class="cu-f-l">الاسم</span><span class="cu-f-v">{{ custody.item.name }}</span></div>
+      <div class="cu-f"><span class="cu-f-l">التصنيف</span><span class="cu-f-v">{{ custody.item.category or '—' }}</span></div>
+      {% if custody.item.serial_number %}
+      <div class="cu-f"><span class="cu-f-l">الرقم التسلسلي</span><span class="cu-f-v mono" dir="ltr" style="text-align:start">{{ custody.item.serial_number }}</span></div>
+      {% endif %}
+      <div class="cu-f"><span class="cu-f-l">تاريخ التسليم</span><span class="cu-f-v mono" dir="ltr" style="text-align:start">{{ custody.handed_over_on.isoformat() }}</span></div>
+      {% if custody.settled_on %}
+      <div class="cu-f"><span class="cu-f-l">تاريخ التسوية</span><span class="cu-f-v mono" dir="ltr" style="text-align:start">{{ custody.settled_on.isoformat() }}</span></div>
+      {% endif %}
+      {% if custody.condition_at_handover %}
+      <div class="cu-f" style="grid-column:1/-1"><span class="cu-f-l">حالة العنصر وقت التسليم</span><span class="cu-f-v">{{ custody.condition_at_handover }}</span></div>
+      {% endif %}
+      {% if custody.condition_at_return %}
+      <div class="cu-f" style="grid-column:1/-1"><span class="cu-f-l">حالة العنصر وقت الاسترجاع</span><span class="cu-f-v">{{ custody.condition_at_return }}</span></div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="cu-alert" style="background:var(--soft);border-color:var(--line);color:var(--mut)">ℹ تسوية العهدة (استرجاع / إبلاغ عن فقد أو تلف) بيتم من المحاسب — تواصل معه لو محتاج تحويل أو استرجاع.</div>
+</div>
+{% endblock %}
